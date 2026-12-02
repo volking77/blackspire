@@ -1,0 +1,1941 @@
+<title>Blackspire</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: a game screen. Left: the room map (canvas), what's near you, the story log and the command line. Right: health, treasure and your pack. Stacks on phones with a touch pad. */
+/* Deliberately single-theme: a moonlit castle at night. */
+:root{
+  --night:#11131b;
+  --panel:#1a1d28;
+  --line:#2c3142;
+  --parch:#e2dccb;
+  --muted:#8d8a7f;
+  --torch:#f0a43a;
+  --gold:#f2c94c;
+  --blood:#e5584f;
+  --moss:#72c98e;
+  --frost:#93cde0;
+  --violet:#c49be8;
+  --display:"Cinzel",Georgia,"Times New Roman",serif;
+  --body:"Alegreya Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--night);color:var(--parch);font-family:var(--body);font-size:17px;line-height:1.45;margin:0;
+  background-image:radial-gradient(ellipse at 50% -10%,rgba(147,205,224,.08),transparent 60%)}
+.app{height:100%;box-sizing:border-box;max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:10px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:12px}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:6px 16px;flex-wrap:wrap}
+.brand{font-family:var(--display);font-weight:800;font-size:1.45rem;letter-spacing:.08em;color:var(--parch)}
+.brand span{color:var(--torch)}
+#b-room{font-family:var(--display);font-weight:600;color:var(--frost);letter-spacing:.06em;font-size:1rem}
+.grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:14px}
+.stage{min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
+.mapwrap{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#07080c;line-height:0;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+#map{display:block;margin:0 auto;cursor:pointer;touch-action:manipulation;max-width:100%}
+#near{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:32px;font-size:.95rem;color:var(--muted)}
+.chip{font:inherit;font-size:.92rem;font-weight:500;background:var(--panel);color:var(--parch);border:1px solid var(--line);border-radius:999px;padding:3px 12px;cursor:pointer}
+.chip:hover,.chip:focus-visible{border-color:var(--torch);color:var(--torch);outline:none}
+.chip.danger{border-color:rgba(229,88,79,.6);color:var(--blood)}
+.chip.go{border-color:rgba(114,201,142,.5);color:var(--moss)}
+#out{flex:1;min-height:110px;overflow-y:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-wrap:break-word}
+#out p{margin:0 0 .6em;max-width:70ch;white-space:pre-wrap}
+#out p.cmd{color:var(--muted);font-family:var(--mono);font-size:.85rem;margin-top:.9em}
+.t-room{font-family:var(--display);font-weight:600;color:var(--frost);letter-spacing:.06em}
+.t-item{color:var(--gold);font-weight:500}
+.t-foe{color:var(--blood)}
+.t-good{color:var(--moss)}
+.t-hi{color:#fff;font-weight:700}
+.t-mag{color:var(--violet)}
+.t-dim{color:var(--muted)}
+.t-cmd{color:var(--muted)}
+#prompt{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+#prompt:focus-within{border-color:var(--torch)}
+#prompt span{color:var(--torch);font-family:var(--mono)}
+#cmd{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--parch);font:500 .95rem var(--mono);caret-color:var(--torch)}
+#cmd::placeholder{color:var(--muted)}
+.side{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h3{margin:0 0 8px;font-family:var(--display);font-weight:600;font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.hpbar{height:10px;border-radius:99px;background:#2a1e22;overflow:hidden;margin:4px 0 10px}
+.hpbar i{display:block;height:100%;background:linear-gradient(90deg,#c94a41,var(--moss));transition:width .3s}
+.stat{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:.95rem}
+.stat b{color:var(--gold);font-weight:700}
+#inv{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+#inv li{display:flex;align-items:center;gap:8px;padding:3px 4px;border-radius:6px;cursor:pointer}
+#inv li:hover{background:#232737}
+#inv .ic{width:22px;text-align:center;font-size:17px;flex:none}
+#inv .nm{flex:1;min-width:0}
+#inv .tag{font-size:.75rem;color:var(--torch)}
+#inv button{font:inherit;font-size:.78rem;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 7px;cursor:pointer}
+#inv button:hover,#inv button:focus-visible{color:var(--torch);border-color:var(--torch);outline:none}
+#inv .empty{color:var(--muted);cursor:default;font-style:italic}
+.how{font-size:.9rem;color:var(--muted)}
+.how p{margin:0 0 .5em}
+kbd{font-family:var(--mono);font-size:.78rem;background:#232737;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--parch)}
+#pad{display:none;justify-content:center;gap:16px;align-items:center}
+#pad .dp{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(2,46px);gap:6px}
+#pad button{font:inherit;font-size:1.1rem;background:var(--panel);color:var(--parch);border:1px solid var(--line);border-radius:10px;cursor:pointer;touch-action:none}
+#pad button:active{border-color:var(--torch);color:var(--torch)}
+.compass{--s:38px;position:relative;width:150px;height:150px;margin:0 auto}
+.compass.sm{--s:34px;width:128px;height:128px;margin:0}
+.compass svg{position:absolute;inset:calc(var(--s)*.55);width:calc(100% - var(--s)*1.1);height:calc(100% - var(--s)*1.1)}
+.compass .cd{position:absolute;width:var(--s);height:var(--s);border-radius:50%;font:800 .85rem var(--display);border:1px solid var(--line);background:var(--night);color:var(--muted);padding:0;cursor:default}
+.cd.d-n{top:0;left:calc(50% - var(--s)/2)}.cd.d-s{bottom:0;left:calc(50% - var(--s)/2)}
+.cd.d-e{right:0;top:calc(50% - var(--s)/2)}.cd.d-w{left:0;top:calc(50% - var(--s)/2)}
+.cd.open,.ud button.open{color:var(--moss);border-color:rgba(114,201,142,.65);box-shadow:0 0 14px rgba(114,201,142,.25);cursor:pointer}
+.cd.locked,.ud button.locked{color:var(--torch);border-color:rgba(240,164,58,.55);cursor:pointer}
+.cd.none,.ud button.none{opacity:.3}
+.cd.open:hover,.cd.locked:hover,.ud button.open:hover,.ud button.locked:hover{background:#232737}
+.ud{display:flex;gap:8px;justify-content:center;margin-top:10px}
+.compass.sm+.ud{flex-direction:column;margin:0}
+.ud button{font:600 .82rem var(--body);background:var(--night);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 12px;cursor:default}
+.needle{transform-origin:50px 50px;animation:wob 1.6s ease-out}
+@keyframes wob{0%{transform:rotate(-40deg)}30%{transform:rotate(22deg)}55%{transform:rotate(-10deg)}80%{transform:rotate(4deg)}100%{transform:rotate(0)}}
+@media (prefers-reduced-motion:reduce){.needle{animation:none}}
+.cwrap{display:flex;align-items:center;gap:10px}
+.topr{display:flex;align-items:center;gap:12px}
+.savebtn{font:600 .85rem var(--body);background:var(--panel);color:var(--parch);border:1px solid var(--line);border-radius:999px;padding:4px 14px;cursor:pointer}
+.savebtn:hover,.savebtn:focus-visible{border-color:var(--moss);color:var(--moss);outline:none}
+.savebtn[hidden]{display:none}
+#savestat{font-size:.85rem;color:var(--muted);margin:0 0 10px}
+#savestat.ok{color:var(--moss)}
+.sbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sbtns button{font:600 .85rem var(--body);background:var(--night);color:var(--parch);border:1px solid var(--line);border-radius:8px;padding:6px 8px;cursor:pointer}
+.sbtns button:hover,.sbtns button:focus-visible{border-color:var(--torch);color:var(--torch);outline:none}
+.sbtns button:disabled{opacity:.35;cursor:default;border-color:var(--line);color:var(--parch)}
+#codebox{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+#codebox p{margin:0;font-size:.82rem;color:var(--muted)}
+#codetext{width:100%;box-sizing:border-box;height:70px;resize:vertical;background:var(--night);color:var(--parch);border:1px solid var(--line);border-radius:8px;font:.72rem var(--mono);padding:6px;word-break:break-all}
+#codetext:focus{outline:none;border-color:var(--torch)}
+.cont{width:100%;font:inherit;text-align:left;background:linear-gradient(90deg,rgba(114,201,142,.14),var(--panel));color:var(--parch);border:1px solid rgba(114,201,142,.6);border-radius:12px;padding:12px 16px;margin-bottom:14px;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.cont b{font-family:var(--display);font-size:1.1rem;color:var(--moss)}
+.cont span{font-size:.9rem;color:var(--muted)}
+.cont:hover,.cont:focus-visible{border-color:var(--moss);outline:none}
+.dor{color:var(--muted);font-size:.85rem;margin:0 0 10px}
+.sizes{display:flex;justify-content:center;gap:8px;margin:0 0 14px;flex-wrap:wrap}
+.sizes button{font:inherit;background:var(--panel);color:var(--parch);border:1px solid var(--line);border-radius:12px;padding:8px 16px;cursor:pointer;text-align:left;display:flex;flex-direction:column;min-width:170px}
+.sizes button b{font-family:var(--display);letter-spacing:.05em}
+.sizes button span{font-size:.82rem;color:var(--muted)}
+.sizes button[aria-pressed="true"]{border-color:var(--torch);box-shadow:0 0 0 1px var(--torch) inset}
+.sizes button:focus-visible{outline:2px solid var(--torch);outline-offset:2px}
+#minimap{display:block;margin:0 auto}
+#maplabel{font-size:.8rem;color:var(--muted);margin:6px 0 0;text-align:center}
+#diffpick[hidden]{display:none}
+#diffpick{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(8,9,13,.82);backdrop-filter:blur(4px);
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));overflow-y:auto}
+.dbox{max-width:760px;width:100%;text-align:center}
+.dbox h2{font-family:var(--display);font-weight:800;letter-spacing:.1em;font-size:clamp(1.6rem,6vw,2.4rem);margin:0}
+.dbox h2 span{color:var(--torch)}
+.dbox>p{color:var(--muted);margin:.3em 0 1.2em}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.dcard{font:inherit;text-align:left;background:var(--panel);color:var(--parch);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.dcard:hover,.dcard:focus-visible{border-color:var(--torch);outline:none;transform:translateY(-2px)}
+.dcard b{font-family:var(--display);font-size:1.1rem;letter-spacing:.05em}
+.dcard .lvl{font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.dcard ul{margin:0;padding-left:1.1em;font-size:.88rem;color:var(--muted)}
+.dcard.rec{border-color:rgba(114,201,142,.55)}
+@media (prefers-reduced-motion:reduce){.dcard:hover{transform:none}}
+@media (max-width:860px){
+  html,body{height:auto}
+  .app{height:auto;min-height:100%}
+  .grid{grid-template-columns:minmax(0,1fr)}
+  #out{height:34vh;flex:none}
+  .side{overflow:visible}
+  .how{display:none}
+}
+@media (hover:none),(pointer:coarse){#pad{display:flex}}
+@media (prefers-reduced-motion:reduce){.hpbar i{transition:none}}
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">BLACK<span>SPIRE</span></div>
+    <div class="topr"><div id="b-room">Overgrown Courtyard</div><button type="button" class="savebtn" id="hdrsave" title="Save your game (Ctrl+S)">Save</button></div>
+  </header>
+  <main class="grid">
+    <section class="stage">
+      <div class="mapwrap"><canvas id="map" aria-label="Map of the current room"></canvas></div>
+      <div id="near"></div>
+      <div id="out" aria-live="polite"></div>
+      <form id="prompt" autocomplete="off">
+        <span>&rsaquo;</span>
+        <input id="cmd" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Type a command" placeholder="Type a command: look, examine fountain, take torch, help">
+      </form>
+      <div id="pad">
+        <div class="dp">
+          <span></span><button type="button" data-m="0,-1" aria-label="Walk up">&#9650;</button><span></span>
+          <button type="button" data-m="-1,0" aria-label="Walk left">&#9664;</button><button type="button" data-m="0,1" aria-label="Walk down">&#9660;</button><button type="button" data-m="1,0" aria-label="Walk right">&#9654;</button>
+        </div>
+        <div class="cwrap" id="compass-sm"></div>
+      </div>
+    </section>
+    <aside class="side">
+      <div class="card">
+        <h3>Map</h3>
+        <canvas id="minimap" aria-label="Map of the rooms you have explored"></canvas>
+        <p id="maplabel"></p>
+      </div>
+      <div class="card">
+        <h3>Compass</h3>
+        <div id="compass"></div>
+      </div>
+      <div class="card">
+        <h3>Health</h3>
+        <div class="stat"><span>Hit points</span><b id="b-hp">20/20</b></div>
+        <div class="hpbar"><i id="b-hpbar" style="width:100%"></i></div>
+        <div class="stat"><span>Treasure</span><b id="b-score">0 / 75</b></div>
+        <div class="stat"><span>Moves</span><b id="b-moves">0</b></div>
+        <div class="stat"><span>Difficulty</span><b id="b-diff">Knight</b></div>
+      </div>
+      <div class="card">
+        <h3>Progress</h3>
+        <p id="savestat">Your game saves itself every time you enter a room.</p>
+        <div class="sbtns">
+          <button type="button" id="sv-save">Save now</button>
+          <button type="button" id="sv-load">Load save</button>
+          <button type="button" id="sv-code">Get save code</button>
+          <button type="button" id="sv-use">Enter a code</button>
+        </div>
+        <div id="codebox" hidden>
+          <p id="codehelp"></p>
+          <textarea id="codetext" spellcheck="false" aria-label="Save code"></textarea>
+          <div class="sbtns"><button type="button" id="code-act">Copy code</button><button type="button" id="code-close">Close</button></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Your pack</h3>
+        <ul id="inv"></ul>
+      </div>
+      <div class="card how">
+        <h3>How to play</h3>
+        <p>Walk with the <kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> keys, or click where you want to go.</p>
+        <p>Then type what you want to do: <kbd>examine hay</kbd> <kbd>take torch</kbd> <kbd>attack spider with torch</kbd></p>
+        <p>Each monster falls only to one weapon. Type <kbd>hint</kbd> when stuck.</p>
+      </div>
+    </aside>
+  </main>
+</div>
+<div id="diffpick" hidden>
+  <div class="dbox">
+    <h2>BLACK<span>SPIRE</span></h2>
+    <p>Choose your castle and how dangerous it is.</p>
+    <button type="button" class="cont" id="contbtn" hidden><b>Continue your adventure</b><span id="continfo"></span></button>
+    <p class="dor" id="dor" hidden>or start a new game:</p>
+    <div class="sizes" role="group" aria-label="Castle size">
+      <button type="button" data-size="std" aria-pressed="true"><b>Standard</b><span>16 rooms &middot; about an hour</span></button>
+      <button type="button" data-size="xl" aria-pressed="false"><b>XL Version</b><span>140+ rooms &middot; 4 new wings &middot; 4 bosses</span></button>
+    </div>
+    <div class="dgrid">
+      <button type="button" class="dcard" data-diff="easy"><span class="lvl">Easy</span><b>Squire</b><ul><li>30 hit points</li><li>Monsters are slow and hit softly</li><li>Unlimited hints</li></ul></button>
+      <button type="button" class="dcard rec" data-diff="normal"><span class="lvl">Normal</span><b>Knight</b><ul><li>20 hit points</li><li>Monsters chase you and hit back</li><li>Unlimited hints</li></ul></button>
+      <button type="button" class="dcard" data-diff="hard"><span class="lvl">Hard</span><b>Champion</b><ul><li>16 hit points</li><li>Faster, harder-hitting monsters</li><li>Monsters heal if you run away</li><li>Extra riddles and puzzles</li><li>Only 3 hints</li></ul></button>
+      <button type="button" class="dcard" data-diff="nightmare"><span class="lvl">Very hard</span><b>Nightmare</b><ul><li>12 hit points</li><li>Relentless, brutal monsters</li><li>Monsters heal if you run away</li><li>Extra riddles and puzzles</li><li>No hints, no saving</li></ul></button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------------- WORLD ---------------- */
+const DIRNAME={n:"north",s:"south",e:"east",w:"west",u:"up",d:"down"};
+const DIRWORD={n:"n",north:"n",s:"s",south:"s",e:"e",east:"e",w:"w",west:"w",u:"u",up:"u",upstairs:"u",upward:"u",d:"d",down:"d",downstairs:"d",downward:"d"};
+
+const ROOMS={
+  courtyard:{name:"Overgrown Courtyard",
+    desc:s=>"Weeds have split the flagstones of this walled courtyard. A dry fountain topped by a headless stone heron stands in the middle. To the south, the iron portcullis "+(s.flags.gateOpen?"hangs raised, and beyond it the moonlit road runs free.":"that slammed down behind you blocks the way out. It will not budge.")+" An archway leads north into the castle, stables lie to the east and an old well sits to the west. A narrow stair climbs to an iron-bound door above the gate.",
+    exits:{n:"great_hall",e:"stables",w:"well",u:"gatehouse",s:"OUTSIDE"},
+    scenery:[
+      {w:["portcullis","gate","bars"],t:s=>s.flags.gateOpen?"The portcullis is raised high. Freedom is just to the south.":"Thick iron bars, each as wide as your wrist. Someone up in the gatehouse above must work the winch that raises it."},
+      {w:["fountain","heron","statue"],t:"The fountain is bone dry. Someone has carved into its rim: THE WARDEN KEEPS THE IRON KEY CLOSE TO HER BED."},
+      {w:["stair","stairs","door","iron door"],t:s=>s.flags.ironDoor?"The iron-bound door at the top of the stair stands open.":"The narrow stair leads to an iron-bound door above the gate. It has a large, heavy keyhole."},
+      {w:["weeds","flagstones"],t:"Thistles and nettles. Nothing useful hides among them."}
+    ]},
+  stables:{name:"Stables",
+    desc:"Empty stalls sag under a leaking roof. In the smith's corner stand a cold forge and an anvil, and a mound of musty hay fills the end stall. The courtyard is back to the west.",
+    exits:{w:"courtyard"},
+    scenery:[
+      {w:["hay","mound","stall","end stall"],t:"You dig through the musty hay...",reveal:"hammer",after:"Your fingers close on a wooden handle. Buried in the hay is a heavy smith's hammer!",empty:"Just damp hay now."},
+      {w:["forge"],t:"The forge has been cold for years. Ash and a few nails.",reveal:"oil",after:"Tucked behind the bellows is a small clay flask of smithing oil.",empty:"Cold ash and a few nails."},
+      {w:["anvil"],t:"A battered anvil. Whoever worked here left in a hurry; their hammer is nowhere in sight."},
+      {w:["stalls","roof"],t:"Rotting wood and a sky full of holes."}
+    ]},
+  well:{name:"Old Well",
+    desc:s=>"A round stone well stands in a quiet corner of the wall under a roof of rotten shingles. A cold draft rises from below, and you hear water dripping far down. An iron hook is set into the well's rim."+(s.flags.ropeTied?" Your rope hangs from the hook down into the dark.":"")+" The courtyard is east.",
+    exits:{e:"courtyard",d:"cistern"},
+    scenery:[
+      {w:["well","shaft"],t:s=>s.flags.ropeTied?"Your rope disappears into the darkness. You could climb down.":"The shaft drops into blackness, far too deep to jump. Something glimmers faintly at the bottom. If you had a rope you could tie it to the hook."},
+      {w:["hook"],t:s=>s.flags.ropeTied?"Your rope is knotted firmly around the hook.":"A sturdy iron hook, the sort you'd tie a bucket rope to."},
+      {w:["shingles","roof"],t:"Rotten and green with moss."}
+    ]},
+  cistern:{name:"Flooded Cistern",dark:true,
+    desc:"Stone pillars rise from black water in this forgotten reservoir. A narrow ledge runs along the wall. Your rope dangles from the opening high above.",
+    exits:{u:"well"},
+    scenery:[
+      {w:["water","pool","surface"],t:"You hold your torch low over the black water...",reveal:"dagger",after:"Something glints beneath the surface! You reach in up to your shoulder and pull out a silver dagger.",empty:"Cold, still, black water."},
+      {w:["pillars","pillar"],t:"Old stonework, slick with green slime."},
+      {w:["ledge"],t:"Wide enough to stand on, if you're careful."},
+      {w:["rope"],t:"Your rope leads back up to the well."}
+    ]},
+  great_hall:{name:"Great Hall",
+    desc:s=>"A vaulted hall stretches into shadow. A long oak table is still set for a feast no one finished, its plates holding only dust. Banners showing a silver tower on a black field hang from the rafters. Archways lead north to the throne room and east toward a smell of old smoke. A heavy door studded with brass stands to the west"+(s.flags.armoryDoor?", now unlocked":"")+". A grand staircase sweeps up to a gallery, and the courtyard lies south.",
+    exits:{s:"courtyard",n:"throne_room",e:"kitchen",w:"armory",u:"gallery"},
+    scenery:[
+      {w:["table","plates","feast"],t:"Dust, cobwebs and a few petrified crumbs. Whatever happened here, it happened during dinner."},
+      {w:["banners","banner","rafters"],t:"A silver tower on black: the crest of Blackspire."},
+      {w:["sconce"],t:"An iron sconce on the wall by the stairs, made to hold a torch."},
+      {w:["door","brass door","west door"],t:s=>s.flags.armoryDoor?"The brass-studded door is unlocked.":"A heavy oak door studded with brass. It is locked, and the keyhole is brass too."},
+      {w:["staircase","stairs"],t:"A grand staircase leading up to a gallery."}
+    ]},
+  kitchen:{name:"Kitchen",
+    desc:"Copper pots hang above a cold hearth big enough to roast an ox. A chopping block stands in the middle, scarred by years of work. A trapdoor in the floor lies open, with worn steps leading down into darkness. The great hall is back to the west.",
+    exits:{w:"great_hall",d:"cellar"},
+    scenery:[
+      {w:["hearth","fireplace","mantel"],t:"You poke around the cold hearth...",reveal:"tinderbox",after:"On a ledge inside the chimney you find a tinderbox, still dry!",empty:"Cold ash and soot."},
+      {w:["pots","copper"],t:"Dented and green with age.",reveal:"salt",after:"Inside the biggest pot is a forgotten pouch of coarse salt.",empty:"Dented and green with age."},
+      {w:["block","chopping block"],t:"Scarred by a thousand chops."},
+      {w:["trapdoor","steps"],t:"The steps lead down into a pitch-black cellar."}
+    ]},
+  cellar:{name:"Wine Cellar",dark:true,
+    desc:s=>"Racks of dusty bottles line the walls, and great casks lie on their sides. Thick grey webs hang everywhere"+(s.foes.spider>0?", heaviest around a low passage in the east wall.":". A low passage leads east.")+" Steps lead up to the kitchen.",
+    exits:{u:"kitchen",e:"dungeon"},
+    scenery:[
+      {w:["webs","web"],t:"Thick as rope. Whatever spun these was very, very big."},
+      {w:["casks","cask","barrels"],t:"Empty. Something drank the wine, or bored through the wood."},
+      {w:["bottles","racks"],t:"Mostly broken. One shelf near the steps still holds something, if you look in the room."},
+      {w:["passage"],t:"A low passage to the east, smelling of damp stone and old iron."}
+    ]},
+  dungeon:{name:"Gaol",dark:true,
+    desc:"A row of cells with rusted bars lines this damp chamber. Chains dangle from the walls. In the nearest cell lies a heap of old bones beside a broken stool. The only way out is west, back to the cellar.",
+    exits:{w:"cellar"},
+    scenery:[
+      {w:["bones","heap","prisoner","cell"],t:"You sift through the prisoner's bones...",reveal:"brasskey",guard:"skeleton",after:"Clutched in a bony hand is a brass key! The poor soul must have stolen it from the warden.",empty:"Just bones. Rest easy, friend."},
+      {w:["cells","bars"],t:"Rusted shut, all but one."},
+      {w:["chains"],t:"Cold iron, worn smooth by many wrists."},
+      {w:["stool"],t:"Broken. Like everything else down here."}
+    ]},
+  armory:{name:"Armory",
+    desc:"Weapon racks line the walls, most of them empty or holding only rust. A headless suit of armor stands in the corner like a forgotten guard. The great hall is east.",
+    exits:{e:"great_hall"},
+    scenery:[
+      {w:["racks","rack","rust"],t:"Rusted spears and snapped swords. Not much left that's useful."},
+      {w:["armor","suit"],t:"Empty, thankfully. You checked twice."}
+    ]},
+  throne_room:{name:"Throne Room",
+    desc:"A tall throne of black wood sits on a dais beneath a cracked window of coloured glass. Gnawed bones and scraps litter the floor around it. The great hall is south.",
+    exits:{s:"great_hall"},
+    scenery:[
+      {w:["throne","dais"],t:"Carved with towers and wolves. The seat is worn shiny by something large."},
+      {w:["window","glass"],t:"The glass shows a warden raising a portcullis with a great iron crank."},
+      {w:["bones","scraps"],t:"Cow bones, mostly. Mostly."}
+    ]},
+  gallery:{name:"Portrait Gallery",
+    desc:"A long gallery overlooks the great hall below. Portraits of stern wardens line the walls, their painted eyes following you. Doors lead north to a chapel, east to a library and west to a bedchamber. A spiral stair winds up into the tower, and the grand staircase leads down.",
+    exits:{d:"great_hall",n:"chapel",e:"library",w:"bedchamber",u:"tower"},
+    scenery:[
+      {w:["portraits","portrait","paintings","wardens","plaque"],t:"The last portrait shows a woman holding a silver dagger over a grey, weeping shape. The plaque reads: WARDEN ISOLDE, WHO BANISHED THE GREY LADY. HER BLADE WAS LOST DOWN THE OLD WELL."},
+      {w:["stair","spiral stair"],t:"It winds up into the tower. You feel a cold wind from above."}
+    ]},
+  chapel:{name:"Chapel",
+    desc:"Moonlight falls through tall windows onto rows of broken pews. At the far end stands a stone altar, and by the door a carved font still holds clear water. The gallery is south.",
+    exits:{s:"gallery"},
+    scenery:[
+      {w:["altar"],t:"A plain stone altar, worn smooth by centuries of prayer."},
+      {w:["font"],t:"A carved stone basin of clear, blessed water."},
+      {w:["pews","windows"],t:"Broken pews and moonlit glass."}
+    ]},
+  library:{name:"Library",
+    desc:"Shelves climb to the ceiling, crammed with crumbling books. A reading desk stands beneath a candle that burned out long ago. The gallery is west.",
+    exits:{w:"gallery"},
+    scenery:[
+      {w:["shelves","shelf","books"],t:"You pull out a few crumbling volumes...",reveal:"bluepotion",after:"Behind a row of books someone has hidden a blue potion!",empty:"Mouldy books on every subject. None of them useful."},
+      {w:["desk"],t:"An old reading desk, its surface stained with ink."},
+      {w:["candle"],t:"Burned to a stub."}
+    ]},
+  bedchamber:{name:"Warden's Bedchamber",
+    desc:s=>"A four-poster bed with moth-eaten curtains fills most of this room. At its foot sits a heavy oak chest bound with iron, "+(s.flags.chestOpen?"its lid thrown open.":"locked with a small keyhole.")+" The gallery is east.",
+    exits:{e:"gallery"},
+    scenery:[
+      {w:["chest","lid"],t:s=>s.flags.chestOpen?"The chest stands open.":"A sturdy oak chest bound with iron. It has a small keyhole."},
+      {w:["bed","pillow"],t:"Nobody has slept here in a very long time. From the pillow you could see the window, the far wall and the door."},
+      {w:["curtains"],t:"Moth-eaten bed curtains embroidered with red roses."},
+      {w:["window"],t:"A round window directly across from the bed. It frames the full moon perfectly."},
+      {w:["wall","tapestry","far wall"],t:"A faded tapestry covers the far wall. It shows a white wolf howling on a hill."},
+      {w:["door","carving"],t:"Above the door someone has carved a raven with spread wings."},
+      {w:["ceiling"],t:"The ceiling is painted with a golden sun, flaking with age."},
+      {w:["dials","dial","lock"],t:s=>s.flags.chestOpen?"The dials hang loose. The chest is open.":"Three brass dials on the chest's front. Each one can be turned to MOON, WOLF, RAVEN, ROSE, TOWER or SUN. Scratched beside them: WHAT I SEE FROM MY PILLOW. FIRST THE WINDOW, THEN THE WALL, THEN THE DOOR."}
+    ]},
+  tower:{name:"Tower Top",
+    desc:"Wind howls across the open roof of the tower. Far below, a moonlit road winds away through the forest, with freedom just beyond the wall. Crenellations ring the edge, and a stone pedestal stands at the centre. The stair leads down.",
+    exits:{d:"gallery"},
+    scenery:[
+      {w:["road","forest"],t:"The road home. If only you could get the gate open."},
+      {w:["crenellations","battlements","edge"],t:"A long, long way down. Best not."},
+      {w:["pedestal"],t:"A pedestal carved with a single word: BLACKSPIRE."}
+    ]},
+  gatehouse:{name:"Gatehouse",
+    desc:s=>"A cramped room above the gate. A massive wooden winch wrapped in chain controls the portcullis below. "+(s.flags.gateOpen?"The chain is wound tight and the portcullis is raised.":s.flags.crankFitted?"The iron crank sits snugly on its axle.":"The square axle where its crank should fit is bare.")+" The stair leads down to the courtyard.",
+    exits:{d:"courtyard"},
+    scenery:[
+      {w:["winch","axle","chain"],t:s=>s.flags.gateOpen?"The winch is wound tight. The gate is open.":(PZ()&&!s.flags.winchOiled?"Red rust crusts the axle and gears. ":"")+(s.flags.crankFitted?"The crank is fitted.":"The winch has a square axle, but its crank handle is missing. Without it, the gate stays shut.")}
+    ]}
+};
+
+const ITEMS={
+  torch:{name:"torch",w:["torch"],start:"great_hall",weapon:true,
+    desc:s=>s.flags.torchLit?"A burning pitch torch. It lights the darkness, and anything that fears fire will fear this.":"A pitch-soaked torch. It isn't lit."},
+  tinderbox:{name:"tinderbox",w:["tinderbox","tinder","flint"],start:"kitchen",hidden:true,desc:"A small tin box holding flint, steel and dry tinder. Good for lighting things."},
+  bread:{name:"loaf of bread",w:["bread","loaf"],start:"kitchen",desc:"Hard as a brick, but it's food. Eating it would restore some strength."},
+  cleaver:{name:"meat cleaver",w:["cleaver"],start:"kitchen",weapon:true,desc:"A heavy kitchen cleaver. Sharp, but not much of a weapon against anything truly monstrous."},
+  rope:{name:"coil of rope",w:["rope","coil"],start:"stables",desc:"Thirty feet of sturdy hemp rope."},
+  hammer:{name:"smith's hammer",w:["hammer","smith's hammer","smiths hammer"],start:"stables",hidden:true,weapon:true,desc:"A heavy iron hammer. A blunt weapon that could shatter something brittle."},
+  dagger:{name:"silver dagger",w:["dagger","silver dagger","blade","silver"],start:"cistern",hidden:true,weapon:true,desc:s=>PZ()&&!s.flags.daggerShiny?"A slim silver dagger engraved with the name ISOLDE. Years underwater have turned it almost black with tarnish.":"A slim dagger of gleaming silver, engraved with the name ISOLDE. Silver is said to harm the restless dead."},
+  coins:{name:"pouch of gold coins",w:["coins","gold","pouch","coin"],start:"cistern",treasure:10,desc:"Old gold coins stamped with a tower. Somebody's lost fortune. (Treasure)"},
+  redpotion:{name:"red potion",w:["red potion","red"],start:"cellar",potion:true,desc:"A small flask of glowing red liquid. It smells of cinnamon and warm summer days."},
+  greenpotion:{name:"green potion",w:["green potion","green"],start:"dungeon",potion:true,desc:"A flask of murky green liquid. It smells of bitter almonds. That can't be good."},
+  bluepotion:{name:"blue potion",w:["blue potion","blue"],start:"library",hidden:true,potion:true,desc:"A flask of sparkling blue liquid that fizzes faintly. It smells of mountain air."},
+  brasskey:{name:"brass key",w:["brass key","brass"],start:"dungeon",hidden:true,key:true,desc:"A brass key with a tower-shaped bow. It might fit a brass lock."},
+  axe:{name:"war axe",w:["axe","war axe"],start:"armory",weapon:true,desc:"A huge double-bladed war axe, heavy and keen. It could cut through the toughest hide."},
+  shield:{name:"iron shield",w:["shield","iron shield"],start:"armory",desc:"A dented iron shield. Carrying it softens the blows of your enemies."},
+  goblet:{name:"jewelled goblet",w:["goblet","cup","jewelled goblet"],start:"throne_room",treasure:15,desc:"A golden goblet set with emeralds. (Treasure)"},
+  crank:{name:"iron crank",w:["crank","handle","crank handle","iron crank"],start:null,desc:"A heavy iron crank with a square socket. It looks like it fits a winch."},
+  smallkey:{name:"small key",w:["small key","small"],start:"chapel",key:true,desc:"A tiny iron key. It would fit a small lock, like a chest or a jewellery box."},
+  holywater:{name:"vial of holy water",w:["holy water","water","vial","holy"],start:"chapel",weapon:true,desc:"A glass vial of blessed water from the chapel font. Thrown at an unholy creature, it would burn like acid."},
+  salt:{name:"pouch of salt",w:["salt","pouch of salt"],start:"kitchen",hidden:true,desc:"Coarse grey salt in a little cloth pouch. Gritty enough to scour a pot clean."},
+  oil:{name:"flask of oil",w:["oil","flask","flask of oil"],start:"stables",hidden:true,desc:"A small clay flask of thick smithing oil. Good for loosening anything stuck or rusted."},
+  book:{name:"bestiary",w:["bestiary","book","tome"],start:"library",desc:"A leather-bound book titled BESTIARY OF THE KEEP. You could read it."},
+  ironkey:{name:"iron key",w:["iron key","iron"],start:"CHEST",key:true,desc:"A large, heavy iron key. It looks like it fits a big door."},
+  ring:{name:"ruby ring",w:["ring","ruby","ruby ring"],start:"CHEST",treasure:20,desc:"A gold ring set with a ruby the size of a thumbnail. (Treasure)"},
+  crown:{name:"crown of Blackspire",w:["crown"],start:"tower",treasure:30,desc:"A silver crown worked into tiny towers. The greatest treasure of the castle. (Treasure)"}
+};
+
+const FOES={
+  spider:{name:"giant spider",w:["spider","giant spider","weaver"],room:"cellar",hp:6,weak:"torch",dmg:[1,3],blocks:["e"],
+    intro:"A GIANT SPIDER, big as a hay cart, drops from the webs and blocks the eastern passage! Its eight eyes glitter in the torchlight.",
+    desc:"Eight hairy legs, a bloated body and fangs dripping venom. It flinches away from your torch flame.",
+    wrong:"Your blow glances off its hairy armoured legs. It seems to flinch only from flame.",
+    hit:"You thrust the burning torch at the spider. It shrieks as its hairs crackle and smoke!",
+    death:"The spider curls up, smouldering, and scuttles into a crack in the wall, never to return. The eastern passage is clear.",
+    atk:["The spider lunges and bites you!","A hairy leg sweeps you off your feet!","The spider's fangs graze your arm!"],
+    miss:["The spider lunges, but you dodge aside.","Sticky silk shoots past your ear."]},
+  skeleton:{name:"skeleton knight",w:["skeleton","knight","skeleton knight"],room:"dungeon",hp:8,weak:"hammer",dmg:[1,4],
+    intro:"A SKELETON KNIGHT in rusted mail rises from the shadows with its sword raised! It stands between you and the cells.",
+    desc:"Yellowed bones held together by old magic and rusted chain mail. Its ribs are wide apart; a blade would pass right between them.",
+    wrong:"Your weapon slides harmlessly between its ribs. Something heavy and blunt might shatter those bones.",
+    hit:"CRACK! The smith's hammer smashes into its bones and splinters fly!",
+    death:"The skeleton knight bursts into a shower of bones and rusted rings. It does not rise again.",
+    atk:["The skeleton's rusty sword slashes you!","A bony fist cracks against your jaw!"],
+    miss:["The skeleton swings and misses, its bones rattling.","Its sword clangs against the wall beside you."]},
+  ogre:{name:"ogre",w:["ogre","brute","monster"],room:"throne_room",hp:10,weak:"axe",dmg:[2,5],
+    intro:"A huge OGRE sprawls across the throne, picking its teeth with an iron crank handle. It grins at you and heaves itself up!",
+    desc:"Ten feet of warty muscle under hide as thick as a saddle. It's using an iron crank as a toothpick.",
+    wrong:"Your weapon barely scratches its leathery hide. You'd need something heavy and sharp to get through.",
+    hit:"The war axe bites deep into the ogre's hide! It bellows in pain!",
+    death:"The ogre topples like a felled oak and the whole room shakes. The iron crank clatters from its fist onto the floor.",
+    atk:["The ogre's fist slams into you like a battering ram!","The ogre kicks you across the room!"],
+    miss:["The ogre swings a huge fist and smashes the floor instead.","The ogre lunges and trips over a bone."]},
+  wraith:{name:"Grey Lady",w:["lady","grey lady","gray lady","ghost","wraith","spirit"],room:"chapel",hp:6,weak:"dagger",dmg:[1,4],
+    intro:"The air turns icy. A GREY LADY, a weeping ghost in a tattered gown, rises from the altar and drifts toward you!",
+    desc:"A pale, translucent woman in a grey gown. You can see the altar through her. Ordinary weapons would pass straight through.",
+    wrong:"Your weapon passes right through her, like swinging at fog.",
+    hit:"The silver dagger flashes, and the ghost shrieks as it cuts her!",
+    death:"The Grey Lady sighs softly and fades into the moonlight. The chapel feels warm for the first time in a century.",
+    atk:["Her icy touch drains the warmth from your body!","She wails, and the sound tears at your mind!"],
+    miss:["She reaches for you, but you twist away.","Her cold fingers brush past your face."]},
+  gargoyle:{name:"gargoyle",w:["gargoyle","statue","stone"],room:"tower",hp:6,weak:"holywater",dmg:[2,5],oneShot:true,
+    intro:"With a grinding of stone, a GARGOYLE unfolds its wings from the battlements and leaps between you and the pedestal!",
+    desc:"A demon of living stone, all horns and talons. Steel would only chip it.",
+    wrong:"Your weapon rings off solid stone and numbs your arms.",
+    hit:"You hurl the holy water. It hisses across the gargoyle's stone skin like acid!",
+    death:"The gargoyle cracks from horns to talons and crumbles into a heap of gravel.",
+    atk:["Stone talons rake across your chest!","The gargoyle's wings batter you!"],
+    miss:["The gargoyle swoops at you, but you duck.","Stone jaws snap shut an inch from your nose."]}
+};
+
+const GUARDS={goblet:"ogre",smallkey:"wraith",holywater:"wraith",crown:"gargoyle"};
+
+/* ---------------- MAP ---------------- */
+const W=38,H=13;
+const OPP={n:"s",s:"n",e:"w",w:"e",u:"d",d:"u"};
+const DOORIN={n:[18,1],s:[18,11],w:[1,6],e:[36,6]};
+const IGLYPH={salt:["∙","w"],oil:["ò","br"],torch:["¥","br"],tinderbox:["▪","gr"],bread:["●","br"],cleaver:["/","w"],rope:["§","br"],hammer:["T","w"],
+  dagger:["†","w"],coins:["$","y"],redpotion:["!","r"],greenpotion:["!","g"],bluepotion:["!","b"],brasskey:["⌐","y"],
+  axe:["¶","w"],shield:["Ø","c"],goblet:["U","y"],crank:["L","w"],smallkey:["⌐","gr"],holywater:["¡","c"],book:["≡","m"],
+  ironkey:["⌐","w"],ring:["°","y"],crown:["W","y"]};
+const IPOS={salt:[6,2],oil:[5,8],torch:[32,3],tinderbox:[17,2],bread:[10,4],cleaver:[24,7],rope:[20,8],hammer:[27,9],dagger:[18,4],coins:[30,2],
+  redpotion:[8,9],greenpotion:[30,9],bluepotion:[25,2],brasskey:[16,1],axe:[12,4],shield:[22,4],goblet:[24,2],crank:[18,6],
+  smallkey:[20,3],holywater:[7,10],book:[17,5],ironkey:[9,6],ring:[9,7],crown:[18,2]};
+const FGLYPH={spider:"S",skeleton:"K",ogre:"O",wraith:"G",gargoyle:"Y"};
+const FHOME={spider:[36,6],skeleton:[24,7],ogre:[18,5],wraith:[18,4],gargoyle:[18,6]};
+const STATIONARY={spider:true};
+const LAYOUT={
+  courtyard:{up:[30,2],art:[[17,5,"┌─┐","c"],[17,6,"│¤│","c"],[17,7,"└─┘","c"],[6,3,'"',"g",0],[9,9,'"',"g",0],[26,9,'" "',"g",0],[12,2,'"',"g",0],[31,8,'"',"g",0],[29,2,"╒","gr"],[31,2,"╕","gr"]]},
+  stables:{art:[[6,1,"│","br"],[6,2,"│","br"],[6,3,"│","br"],[12,1,"│","br"],[12,2,"│","br"],[12,3,"│","br"],[18,1,"│","br"],[18,2,"│","br"],[18,3,"│","br"],[24,1,"│","br"],[24,2,"│","br"],[24,3,"│","br"],
+    [28,8,"░░░░░","y"],[28,9,"░░░░░","y"],[28,10,"░░░░░","y"],[3,9,"▓▓","r"],[8,9,"╤","gr"]]},
+  well:{down:[18,6],art:[[17,5,"▄▄▄","gr"],[17,7,"▀▀▀","gr"],[17,6,"█","gr"]]},
+  cistern:{up:[18,2],art:[[4,6,"≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈","b"],[4,7,"≈≈≈≈≈≈█≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈█≈≈≈≈≈≈≈","b"],[4,8,"≈≈≈≈≈≈≈≈≈≈≈≈≈≈█≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈","b"],[4,9,"≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈","b"],[4,10,"≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈","b"]]},
+  great_hall:{up:[33,2],art:[[11,6,"╞══════════════╡","br"],[12,5,"╥ ╥ ╥ ╥ ╥ ╥ ╥","br",0],[12,7,"╨ ╨ ╨ ╨ ╨ ╨ ╨","br",0],[34,3,"¤","y"]]},
+  kitchen:{down:[30,9],art:[[15,1,"▓▓▓▓▓▓","r"],[18,6,"■","br"],[4,1,"o o o","y"]]},
+  cellar:{up:[4,2],art:[[10,9,"O O O","br"],[22,2,"O O","br"],[30,3,"#","dg",0],[33,9,"# #","dg",0],[28,5,"#","dg",0],[34,4,"##","dg",0]]},
+  dungeon:{art:[[8,3,"║║║║║║║ ║║║║║║║║║║║║║║║","gr"],[14,1,"%","w"],[20,1,"π","br"],[3,1,"§","dg",0],[3,11,"§","dg",0]]},
+  armory:{art:[[4,1,"╫ ╫ ╫ ╫ ╫ ╫ ╫ ╫ ╫ ╫","gr"],[3,10,"Ä","c"]]},
+  throne_room:{art:[[14,3,"▄▄▄▄▄▄▄▄▄▄","m"],[18,2,"Ω","m"],[6,9,"%","w",0],[29,8,"%","w",0],[11,10,"%","w",0]]},
+  gallery:{up:[33,2],down:[4,10],art:[[7,1,"■","m"],[12,1,"■","y"],[24,1,"■","c"],[28,1,"■","r"]]},
+  chapel:{art:[[16,2,"╥╥╥╥","w"],[6,10,"◘","c"],[5,6,"══════════","br"],[23,6,"══════════","br"],[5,8,"══════════","br"],[23,8,"══════════","br"]]},
+  library:{art:[[3,1,"≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡≡","m"],[15,6,"╤══╤","br"]]},
+  bedchamber:{art:[[3,2,"╓──╖","w"],[3,3,"║░░║","w"],[3,4,"╙──╜","w"],[8,6,"■","br"]]},
+  tower:{down:[4,10],art:[[18,3,"┬","w"]]},
+  gatehouse:{down:[4,10],art:[[16,4,"╬═══╬","br"],[18,5,"§","gr"]]}
+};
+function featureGrid(room){
+  const g={};
+  (LAYOUT[room].art||[]).forEach(a=>{const [x,y,str,c,sol]=a;[...str].forEach((ch,i)=>{if(ch!==" ")g[(x+i)+","+y]={ch,c,solid:sol!==0};});});
+  return g;
+}
+function gapDir(x,y){
+  const ex=ROOMS[S.room].exits;
+  if(y===0&&(x===18||x===19)&&ex.n)return "n";
+  if(y===H-1&&(x===18||x===19)&&ex.s)return "s";
+  if(x===0&&y===6&&ex.w)return "w";
+  if(x===W-1&&y===6&&ex.e)return "e";
+  return null;
+}
+const dist=(a,b)=>Math.max(Math.abs(a[0]-b[0]),Math.abs(a[1]-b[1]));
+const ppos=()=>[S.px,S.py];
+function inside(x,y){return x>0&&y>0&&x<W-1&&y<H-1;}
+function solidAt(x,y,ignoreFoe){
+  if(!inside(x,y))return true;
+  const f=featureGrid(S.room)[x+","+y];if(f&&f.solid)return true;
+  if(!ignoreFoe){const fo=foeHere();if(fo&&S.fpos[fo][0]===x&&S.fpos[fo][1]===y)return true;}
+  return false;
+}
+function isStair(x,y){const L=LAYOUT[S.room];return (L.up&&L.up[0]===x&&L.up[1]===y)||(L.down&&L.down[0]===x&&L.down[1]===y);}
+function freeAt(x,y){return !solidAt(x,y)&&!isStair(x,y)&&!(x===S.px&&y===S.py);}
+function arrive(d){
+  const o=OPP[d];let pos=[18,6];
+  if(DOORIN[o])pos=DOORIN[o];
+  else{const L=LAYOUT[S.room],st=o==="u"?L.up:L.down;
+    if(st){for(const [dx,dy] of [[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1]]){if(!solidAt(st[0]+dx,st[1]+dy,true)&&!isStair(st[0]+dx,st[1]+dy)){pos=[st[0]+dx,st[1]+dy];break;}}}}
+  S.px=pos[0];S.py=pos[1];
+  const f=foeHere();if(f){if(D().regen&&S.foes[f]<FOES[f].hp&&S.seen[f]){S.foes[f]=FOES[f].hp;say('<span class="t-foe">The '+esc(FOES[f].name)+" has recovered from its wounds!</span>");}S.fpos[f]=FHOME[f].slice();if(S.fpos[f][0]===S.px&&S.fpos[f][1]===S.py)S.fpos[f][0]--;}
+}
+
+const cv=document.getElementById("map"),cx=cv.getContext("2d"),nearEl=document.getElementById("near");
+let TS=20;
+const view={x:18,y:11,fx:null,room:null,flash:0,shake:0,lastHp:null,staticKey:"",t:0};
+const stat=document.createElement("canvas"),sx=stat.getContext("2d");
+const FLOOR={courtyard:["#38432f","#3f4b35"],stables:["#4a3a29","#52412f"],well:["#38432f","#3f4b35"],cistern:["#2a3137","#30383f"],
+  great_hall:["#463a35","#4d403a"],kitchen:["#4a4034","#51463a"],cellar:["#2f2924","#352e28"],dungeon:["#2a2c2e","#303234"],
+  armory:["#383b42","#3f4249"],throne_room:["#352b40","#3c3147"],gallery:["#43373a","#4a3d40"],chapel:["#393d4c","#404454"],
+  library:["#3d3227","#44382c"],bedchamber:["#45313a","#4c3740"],tower:["#474b53","#4f535b"],gatehouse:["#3c3833","#433f39"]};
+const COL={y:"#d9b44a",r:"#b5452f",g:"#6fbf73",b:"#2f5f9e",c:"#7fc4d8",m:"#7d4fa6",w:"#c9c6bd",gr:"#7c808a",dg:"#4c505a",br:"#8a5a32"};
+const EMOJI={salt:"🧂",oil:"🫙",torch:"🔥",tinderbox:"🧰",bread:"🍞",cleaver:"🔪",rope:"🪢",hammer:"🔨",dagger:"🗡️",coins:"💰",brasskey:"🗝️",axe:"🪓",
+  shield:"🛡️",goblet:"🏆",crank:"🔧",smallkey:"🔑",holywater:"💧",book:"📕",ironkey:"🗝️",ring:"💍",crown:"👑"};
+const POTION={redpotion:"#e5584f",greenpotion:"#5fd16a",bluepotion:"#4f8df0"};
+const FEMOJI={spider:"🕷️",skeleton:"💀",ogre:"👹",wraith:"👻",gargoyle:"🗿"};
+const EMOJIFONT='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+const hash=(x,y)=>(((x*73856093)^(y*19349663))>>>0)%997/997;
+
+function resize(){
+  const w=cv.parentElement.clientWidth;
+  TS=Math.max(18,Math.min(30,Math.floor(w/W)));
+  view.cw=Math.min(w,TS*W);view.ch=TS*H;
+  const dpr=Math.min(3,window.devicePixelRatio||1);
+  cv.width=view.cw*dpr;cv.height=view.ch*dpr;cv.style.width=view.cw+"px";cv.style.height=view.ch+"px";
+  cx.setTransform(dpr,0,0,dpr,0,0);
+  stat.width=TS*W*dpr;stat.height=TS*H*dpr;sx.setTransform(dpr,0,0,dpr,0,0);
+  view.staticKey="";
+}
+window.addEventListener("resize",resize);
+
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();}
+function drawFloor(c,x,y){
+  const wg=ROOMS[S.room].wing&&WINGDEFS.find(w=>w.id===ROOMS[S.room].wing);const [a,b]=FLOOR[S.room]||(wg&&wg.floor)||FLOOR.great_hall;const n=hash(x,y);
+  c.fillStyle=n>.5?a:b;c.fillRect(x*TS,y*TS,TS,TS);
+  c.fillStyle="rgba(255,255,255,"+(0.015+n*0.03)+")";c.fillRect(x*TS+1,y*TS+1,TS-2,TS-2);
+  c.strokeStyle="rgba(0,0,0,.25)";c.lineWidth=1;c.strokeRect(x*TS+.5,y*TS+.5,TS-1,TS-1);
+  if(S.room==="courtyard"&&n>.82){c.fillStyle="rgba(111,191,115,.35)";c.fillRect(x*TS+TS*.2,y*TS+TS*.55,TS*.15,TS*.3);c.fillRect(x*TS+TS*.5,y*TS+TS*.45,TS*.12,TS*.4);}
+}
+function drawWall(c,x,y){
+  const X=x*TS,Y=y*TS,n=hash(x,y);
+  c.fillStyle=n>.5?"#5a5f6c":"#545966";c.fillRect(X,Y,TS,TS);
+  c.fillStyle="rgba(255,255,255,.10)";c.fillRect(X,Y,TS,Math.max(2,TS*.22));
+  c.fillStyle="rgba(0,0,0,.30)";c.fillRect(X,Y+TS*.82,TS,TS*.18);
+  c.strokeStyle="rgba(0,0,0,.35)";c.strokeRect(X+.5,Y+.5,TS-1,TS-1);
+}
+function drawFeature(c,ch,cl,x,y){
+  const X=x*TS,Y=y*TS,col=COL[cl]||COL.gr;
+  c.save();
+  if(ch==="≈"){c.fillStyle="#1d3c63";c.fillRect(X,Y,TS,TS);c.strokeStyle="rgba(147,205,224,.35)";c.lineWidth=1;c.beginPath();const o=hash(x,y)*TS*.5;c.moveTo(X+o*.3,Y+TS*.45);c.quadraticCurveTo(X+TS*.4,Y+TS*.3,X+TS*.8,Y+TS*.5);c.stroke();}
+  else if(ch==="░"){c.fillStyle="#b8912f";rr(c,X,Y,TS,TS,TS*.15);c.fill();c.strokeStyle="rgba(255,230,140,.5)";for(let i=0;i<3;i++){c.beginPath();c.moveTo(X+TS*(.15+i*.3),Y+TS*.85);c.lineTo(X+TS*(.3+i*.25),Y+TS*.15);c.stroke();}}
+  else if(ch==="▓"){c.fillStyle="#3a1f19";c.fillRect(X,Y,TS,TS);const g=c.createRadialGradient(X+TS/2,Y+TS*.7,1,X+TS/2,Y+TS*.7,TS*.6);g.addColorStop(0,"rgba(255,140,40,.8)");g.addColorStop(1,"rgba(255,80,20,0)");c.fillStyle=g;c.fillRect(X,Y,TS,TS);}
+  else if(ch==="█"||ch==="▄"||ch==="▀"||"┌─┐│└┘".includes(ch)){c.fillStyle=cl==="c"?"#8a8f99":"#6c707b";rr(c,X+1,Y+1,TS-2,TS-2,TS*.2);c.fill();c.fillStyle="rgba(255,255,255,.12)";c.fillRect(X+2,Y+2,TS-4,TS*.2);}
+  else if(ch==="≡"){c.fillStyle="#3b2615";c.fillRect(X,Y,TS,TS);const sp=["#a33","#36a","#3a6","#a83","#839"];for(let i=0;i<4;i++){c.fillStyle=sp[(x+i)%5];c.fillRect(X+TS*(.08+i*.23),Y+TS*.15,TS*.17,TS*.7);}}
+  else if(ch==="║"){c.strokeStyle="#9aa0aa";c.lineWidth=Math.max(1.5,TS*.12);c.beginPath();c.moveTo(X+TS*.3,Y);c.lineTo(X+TS*.3,Y+TS);c.moveTo(X+TS*.7,Y);c.lineTo(X+TS*.7,Y+TS);c.stroke();}
+  else if(ch==="╫"){c.strokeStyle="#7c808a";c.lineWidth=Math.max(1.5,TS*.1);c.beginPath();c.moveTo(X+TS*.5,Y+TS*.1);c.lineTo(X+TS*.5,Y+TS*.9);c.moveTo(X+TS*.15,Y+TS*.4);c.lineTo(X+TS*.85,Y+TS*.4);c.stroke();}
+  else if(ch==="O"){c.fillStyle="#6b4325";c.beginPath();c.arc(X+TS/2,Y+TS/2,TS*.42,0,7);c.fill();c.strokeStyle="#2d1c10";c.lineWidth=Math.max(1,TS*.08);c.beginPath();c.arc(X+TS/2,Y+TS/2,TS*.3,0,7);c.stroke();}
+  else if(ch==="%"){c.strokeStyle="#ddd8cc";c.lineWidth=Math.max(1.5,TS*.12);c.lineCap="round";c.beginPath();c.moveTo(X+TS*.2,Y+TS*.7);c.lineTo(X+TS*.75,Y+TS*.35);c.moveTo(X+TS*.3,Y+TS*.3);c.lineTo(X+TS*.6,Y+TS*.75);c.stroke();}
+  else if(ch==='"'){c.fillStyle="rgba(111,191,115,.7)";c.fillRect(X+TS*.25,Y+TS*.4,TS*.12,TS*.45);c.fillRect(X+TS*.5,Y+TS*.3,TS*.12,TS*.55);c.fillRect(X+TS*.7,Y+TS*.5,TS*.1,TS*.35);}
+  else if(ch==="#"){c.strokeStyle="rgba(230,230,230,.35)";c.lineWidth=1;c.beginPath();c.moveTo(X,Y);c.lineTo(X+TS,Y+TS);c.moveTo(X+TS,Y);c.lineTo(X,Y+TS);c.moveTo(X+TS/2,Y);c.lineTo(X+TS/2,Y+TS);c.stroke();c.beginPath();c.arc(X+TS/2,Y+TS/2,TS*.3,0,7);c.stroke();}
+  else if(ch==="Ω"){c.fillStyle="#4d2a6b";rr(c,X+TS*.1,Y-TS*.3,TS*.8,TS*1.2,TS*.2);c.fill();c.fillStyle="#d9b44a";c.fillRect(X+TS*.35,Y-TS*.15,TS*.3,TS*.12);}
+  else if(ch==="◘"||ch==="¤"){c.fillStyle="#6c707b";c.beginPath();c.arc(X+TS/2,Y+TS/2,TS*.48,0,7);c.fill();c.fillStyle=ch==="¤"&&cl==="y"?"#d9b44a":"#4f9ec4";c.beginPath();c.arc(X+TS/2,Y+TS/2,TS*.3,0,7);c.fill();}
+  else if(ch==="■"&&cl==="br"){c.fillStyle="#7a4a24";rr(c,X+1,Y+TS*.15,TS-2,TS*.75,TS*.12);c.fill();c.fillStyle="#d9b44a";c.fillRect(X+TS*.42,Y+TS*.4,TS*.16,TS*.2);c.fillStyle="rgba(0,0,0,.3)";c.fillRect(X+1,Y+TS*.4,TS-2,TS*.06);}
+  else if(ch==="■"){c.fillStyle="#3b2a1a";c.fillRect(X+TS*.1,Y+TS*.05,TS*.8,TS*.75);c.fillStyle=col;c.fillRect(X+TS*.2,Y+TS*.15,TS*.6,TS*.55);}
+  else if("═╞╡╤╥╨╓╖╙╜─".includes(ch)){c.fillStyle=cl==="w"?"#7b6a63":"#7a4f2c";rr(c,X,Y+TS*.12,TS,TS*.76,TS*.1);c.fill();c.fillStyle="rgba(255,255,255,.08)";c.fillRect(X,Y+TS*.15,TS,TS*.15);}
+  else if(ch==="Ä"){c.fillStyle="#9aa0aa";rr(c,X+TS*.2,Y,TS*.6,TS,TS*.2);c.fill();}
+  else if(ch==="π"||ch==="╤"||ch==="┬"){c.fillStyle=cl==="w"?"#b9b4a8":"#555a64";rr(c,X+TS*.15,Y+TS*.15,TS*.7,TS*.7,TS*.15);c.fill();}
+  else if(ch==="§"){c.strokeStyle="#7c808a";c.lineWidth=Math.max(1,TS*.1);for(let i=0;i<3;i++){c.beginPath();c.ellipse(X+TS/2,Y+TS*(.2+i*.3),TS*.15,TS*.12,0,0,7);c.stroke();}}
+  else if(ch==="╬"){c.fillStyle="#6b4325";c.beginPath();c.arc(X+TS/2,Y+TS/2,TS*.45,0,7);c.fill();c.strokeStyle="#2d1c10";c.lineWidth=2;c.beginPath();c.moveTo(X,Y+TS/2);c.lineTo(X+TS,Y+TS/2);c.moveTo(X+TS/2,Y);c.lineTo(X+TS/2,Y+TS);c.stroke();}
+  else if(ch==="o"){c.fillStyle="#b87333";c.beginPath();c.arc(X+TS/2,Y+TS*.45,TS*.3,0,7);c.fill();}
+  else {c.fillStyle=col;rr(c,X+2,Y+2,TS-4,TS-4,TS*.2);c.fill();}
+  c.restore();
+}
+function drawStairs(c,x,y,up){
+  const X=x*TS,Y=y*TS;
+  c.fillStyle="#22252e";c.fillRect(X,Y,TS,TS);
+  for(let i=0;i<4;i++){c.fillStyle="rgba(255,255,255,"+(up?(.08+i*.06):(.3-i*.06))+")";c.fillRect(X+1,Y+i*TS/4+1,TS-2,TS/4-2);}
+  c.fillStyle="#72c98e";c.font="bold "+Math.round(TS*.6)+"px sans-serif";c.textAlign="center";c.textBaseline="middle";c.fillText(up?"▲":"▼",X+TS/2,Y+TS/2+1);
+}
+function buildStatic(){
+  const c=sx;c.clearRect(0,0,W*TS,H*TS);
+  const ex=ROOMS[S.room].exits,g=featureGrid(S.room),L=LAYOUT[S.room];
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const border=x===0||y===0||x===W-1||y===H-1;
+    const gd=border?gapDir(x,y):null;
+    if(border&&!gd){drawWall(c,x,y);continue;}
+    drawFloor(c,x,y);
+    if(gd){
+      if(S.room==="courtyard"&&gd==="s"&&!S.flags.gateOpen){c.fillStyle="#15161c";c.fillRect(x*TS,y*TS,TS,TS);c.strokeStyle="#9aa0aa";c.lineWidth=Math.max(1.5,TS*.12);c.beginPath();for(let i=1;i<4;i++){c.moveTo(x*TS+i*TS/4,y*TS);c.lineTo(x*TS+i*TS/4,y*TS+TS);}c.moveTo(x*TS,y*TS+TS/2);c.lineTo(x*TS+TS,y*TS+TS/2);c.stroke();}
+      else if((S.room==="great_hall"&&gd==="w"&&!S.flags.armoryDoor)||(ROOMS[S.room].locks&&ROOMS[S.room].locks[gd]&&!S.flags[ROOMS[S.room].locks[gd].flag])){c.fillStyle="#6b4325";c.fillRect(x*TS,y*TS,TS,TS);c.fillStyle="#d9b44a";c.beginPath();c.arc(x*TS+TS*.7,y*TS+TS/2,TS*.1,0,7);c.fill();}
+      else{c.fillStyle="rgba(0,0,0,.35)";c.fillRect(x*TS,y*TS,TS,TS);}
+    }
+    const f=g[x+","+y];if(f)drawFeature(c,f.ch,f.c,x,y);
+  }
+  if(L.up)drawStairs(c,L.up[0],L.up[1],true);
+  if(L.down){if(S.room==="well"){const X=L.down[0]*TS,Y=L.down[1]*TS;c.fillStyle="#050608";c.beginPath();c.arc(X+TS/2,Y+TS/2,TS*.45,0,7);c.fill();c.fillStyle="#72c98e";c.font="bold "+Math.round(TS*.5)+"px sans-serif";c.textAlign="center";c.textBaseline="middle";c.fillText("▼",X+TS/2,Y+TS/2+1);}else drawStairs(c,L.down[0],L.down[1],false);}
+}
+function drawEmoji(c,e,x,y,scale){c.font=Math.round(TS*(scale||1))+"px "+EMOJIFONT;c.textAlign="center";c.textBaseline="middle";c.fillText(e,x,y);}
+function drawItem(c,id,x,y,t){
+  const X=x*TS+TS/2,Y=y*TS+TS/2+Math.sin(t/500+x)*TS*.04;
+  c.fillStyle="rgba(242,201,76,.18)";c.beginPath();c.arc(X,Y,TS*.48,0,7);c.fill();
+  if(potionOf(id)){c.fillStyle=potionOf(id);c.beginPath();c.arc(X,Y+TS*.1,TS*.26,0,7);c.fill();c.fillStyle="#d9d4c7";c.fillRect(X-TS*.08,Y-TS*.35,TS*.16,TS*.25);c.fillStyle="rgba(255,255,255,.5)";c.beginPath();c.arc(X-TS*.08,Y+TS*.02,TS*.07,0,7);c.fill();return;}
+  drawEmoji(c,iconOf(id),X,Y+1,.85);
+}
+function drawHero(c,X,Y,t){
+  c.fillStyle="rgba(0,0,0,.35)";c.beginPath();c.ellipse(X,Y+TS*.38,TS*.32,TS*.12,0,0,7);c.fill();
+  c.fillStyle="#2f7d7a";c.beginPath();c.moveTo(X,Y-TS*.25);c.lineTo(X+TS*.36,Y+TS*.38);c.lineTo(X-TS*.36,Y+TS*.38);c.closePath();c.fill();
+  c.fillStyle="#1f5553";c.beginPath();c.arc(X,Y-TS*.15,TS*.24,0,7);c.fill();
+  c.fillStyle="#f0d2a8";c.beginPath();c.arc(X,Y-TS*.12,TS*.13,0,7);c.fill();
+  c.strokeStyle="rgba(255,255,255,.85)";c.lineWidth=Math.max(1,TS*.06);c.beginPath();c.arc(X,Y-TS*.15,TS*.24,Math.PI*1.1,Math.PI*1.9);c.stroke();
+  if(S.flags.torchLit&&has("torch")){const fl=Math.sin(t/90)*TS*.04;c.fillStyle="#f0a43a";c.beginPath();c.arc(X+TS*.38,Y-TS*.25+fl,TS*.12,0,7);c.fill();c.fillStyle="#fff2b0";c.beginPath();c.arc(X+TS*.38,Y-TS*.22+fl,TS*.05,0,7);c.fill();}
+}
+function frame(t){
+  view.t=t;
+  if(!S){requestAnimationFrame(frame);return;}
+  const key=S.room+"|"+TS+"|"+S.flags.gateOpen+S.flags.armoryDoor+"|"+Object.keys(S.flags).filter(k=>/^(lock_|door_)/.test(k)).join(",");
+  if(view.room!==S.room){view.room=S.room;view.x=S.px;view.y=S.py;view.fx=null;}
+  if(key!==view.staticKey){buildStatic();view.staticKey=key;}
+  const k=0.32;view.x+=(S.px-view.x)*k;view.y+=(S.py-view.y)*k;
+  if(Math.abs(S.px-view.x)>4||Math.abs(S.py-view.y)>4){view.x=S.px;view.y=S.py;}
+  const c=cx;c.save();
+  view.cam=Math.max(0,Math.min(W*TS-view.cw,view.x*TS+TS/2-view.cw/2));
+  c.clearRect(0,0,view.cw,view.ch);
+  c.translate(-view.cam,0);
+  if(view.shake>0.2){c.translate((Math.random()-.5)*view.shake,(Math.random()-.5)*view.shake);view.shake*=0.85;}
+  c.clearRect(0,0,W*TS,H*TS);c.drawImage(stat,0,0,W*TS,H*TS);
+  const dark=isDark();
+  if(!dark){
+    itemsIn(S.room).forEach(id=>{const p=S.ipos[id]||IPOS[id];if(p)drawItem(c,id,p[0],p[1],t);});
+    const f=foeHere();
+    if(f){const p=S.fpos[f];if(!view.fx||view.fid!==f){view.fx=p.slice();view.fid=f;}view.fx[0]+=(p[0]-view.fx[0])*.25;view.fx[1]+=(p[1]-view.fx[1])*.25;
+      const X=view.fx[0]*TS+TS/2,Y=view.fx[1]*TS+TS/2+Math.sin(t/220)*TS*.06;
+      const g=c.createRadialGradient(X,Y,1,X,Y,TS*.9);g.addColorStop(0,"rgba(229,88,79,.45)");g.addColorStop(1,"rgba(229,88,79,0)");c.fillStyle=g;c.beginPath();c.arc(X,Y,TS*.9,0,7);c.fill();
+      drawEmoji(c,foeIcon(f),X,Y+1,(FOES[f].boss?1.6:1.25));}
+  }
+  const HX=view.x*TS+TS/2,HY=view.y*TS+TS/2;
+  drawHero(c,HX,HY,t);
+  // lighting
+  if(ROOMS[S.room].dark){
+    const r=dark?TS*1.4:TS*(6.5+Math.sin(t/130)*.15);
+    const g=c.createRadialGradient(HX,HY,r*.25,HX,HY,r);g.addColorStop(0,"rgba(5,5,8,0)");g.addColorStop(1,"rgba(5,5,8,.96)");
+    c.fillStyle=g;c.fillRect(0,0,W*TS,H*TS);
+    if(!dark){c.fillStyle="rgba(240,164,58,.06)";c.beginPath();c.arc(HX,HY,r*.8,0,7);c.fill();}
+  }else{
+    const g=c.createRadialGradient(W*TS/2,H*TS/2,H*TS*.4,W*TS/2,H*TS/2,W*TS*.6);g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,.45)");c.fillStyle=g;c.fillRect(0,0,W*TS,H*TS);
+    if(S.flags.torchLit&&has("torch")){const g2=c.createRadialGradient(HX,HY,1,HX,HY,TS*4);g2.addColorStop(0,"rgba(240,164,58,.14)");g2.addColorStop(1,"rgba(240,164,58,0)");c.fillStyle=g2;c.fillRect(0,0,W*TS,H*TS);}
+  }
+  if(view.flash>0.02){c.fillStyle="rgba(229,88,79,"+(view.flash*.35)+")";c.fillRect(0,0,W*TS,H*TS);view.flash*=0.88;}
+  c.restore();
+  requestAnimationFrame(frame);
+}
+function chip(label,cmd,cls){return '<button type="button" class="chip'+(cls?" "+cls:"")+'" data-c="'+esc(cmd)+'">'+esc(label)+"</button>";}
+function render(){
+  if(view.lastHp!==null&&S.hp<view.lastHp){view.flash=1;view.shake=TS*.35;}
+  view.lastHp=S.hp;
+  if(S.over){nearEl.innerHTML=chip("Play again","restart","go")+(D().save&&latestSave()?chip("Load last save","load"):"");return;}
+  if(isDark()){nearEl.innerHTML='<span class="t-foe">It is pitch dark. You need a light.</span>';return;}
+  const bits=[];
+  itemsIn(S.room).forEach(id=>{const p=S.ipos[id]||IPOS[id];if(p&&dist(p,ppos())<=1)bits.push(chip("Take "+ITEMS[id].name,"take "+ITEMS[id].w[0]));});
+  const f=foeHere();if(f&&dist(S.fpos[f],ppos())<=1)bits.push(chip("Attack the "+FOES[f].name,"attack "+FOES[f].w[0],"danger"));
+  if(f&&has("holywater")&&f==="gargoyle")bits.push(chip("Throw holy water","throw holy water at gargoyle","danger"));
+  if(has("torch")&&has("tinderbox")&&!S.flags.torchLit)bits.push(chip("Light torch","light torch","go"));
+  if(S.room==="well"&&has("rope")&&!S.flags.ropeTied)bits.push(chip("Tie rope to hook","tie rope","go"));
+  if(S.room==="great_hall"&&has("brasskey")&&!S.flags.armoryDoor)bits.push(chip("Unlock brass door","unlock door","go"));
+  if(S.room==="courtyard"&&has("ironkey")&&!S.flags.ironDoor)bits.push(chip("Unlock iron door","unlock door","go"));
+  if(S.room==="bedchamber"&&has("smallkey")&&!S.flags.chestOpen)bits.push(chip("Unlock chest","unlock chest","go"));
+  if(S.room==="gatehouse"&&has("crank")&&!S.flags.crankFitted)bits.push(chip("Put crank on winch","put crank on winch","go"));
+  if(S.room==="gatehouse"&&S.flags.crankFitted&&!S.flags.gateOpen)bits.push(chip("Turn the crank","turn crank","go"));
+  nearEl.innerHTML=bits.length?bits.join(""):'<span>Walk with the arrow keys or click the map. Type <b>examine</b> on anything you read about.</span>';
+}
+const ROSE='<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="none" stroke="#2c3142" stroke-width="2"/><circle cx="50" cy="50" r="38" fill="none" stroke="#2c3142" stroke-width="1" stroke-dasharray="2 4"/>'+
+  '<polygon points="50,14 56,44 86,50 56,56 50,86 44,56 14,50 44,44" fill="#232737" stroke="#3a4054"/>'+
+  '<polygon points="50,28 53,47 72,50 53,53 50,72 47,53 28,50 47,47" fill="#2c3142" transform="rotate(45 50 50)"/>'+
+  '<g class="needle"><polygon points="50,18 55,50 45,50" fill="#e5584f"/><polygon points="50,82 55,50 45,50" fill="#e2dccb"/><circle cx="50" cy="50" r="4" fill="#f0a43a"/></g></svg>';
+let compassRoom=null;
+function exitState(d){
+  const r=ROOMS[S.room],dest=r.exits[d];
+  if(!dest||(dest==="OUTSIDE"&&false))return "none";
+  if(isDark()&&dest!=="OUTSIDE"&&ROOMS[dest].dark)return "locked";
+  const f=foeHere();if(f&&FOES[f].blocks&&FOES[f].blocks.includes(d)&&!isDark())return "locked";
+  if(S.room==="courtyard"&&d==="s"&&!S.flags.gateOpen)return "locked";
+  if(S.room==="courtyard"&&d==="u"&&!S.flags.ironDoor)return "locked";
+  if(S.room==="great_hall"&&d==="w"&&!S.flags.armoryDoor)return "locked";
+  if(S.room==="well"&&d==="d"&&!S.flags.ropeTied)return "locked";
+  if(r.locks&&r.locks[d]&&!S.flags[r.locks[d].flag])return "locked";
+  return "open";
+}
+function exitTitle(d,st){
+  const dest=ROOMS[S.room].exits[d];
+  if(st==="none")return "No way "+DIRNAME[d];
+  const name=dest==="OUTSIDE"?"The road out":(S.visited[dest]?ROOMS[dest].name:"Unexplored");
+  return DIRNAME[d][0].toUpperCase()+DIRNAME[d].slice(1)+": "+name+(st==="locked"?" (blocked)":"");
+}
+function renderCompass(){
+  const anim=compassRoom!==S.room;compassRoom=S.room;
+  const btn=(d,cls,label)=>{const st=exitState(d);return '<button type="button" class="'+cls+" "+st+'"'+(st==="none"?" disabled":' data-c="'+DIRNAME[d]+'"')+' title="'+esc(exitTitle(d,st))+'" aria-label="'+esc(exitTitle(d,st))+'">'+label+"</button>";};
+  const html=(sm)=>'<div class="compass'+(sm?" sm":"")+'">'+ROSE+btn("n","cd d-n","N")+btn("e","cd d-e","E")+btn("s","cd d-s","S")+btn("w","cd d-w","W")+"</div>"+
+    '<div class="ud">'+btn("u","","&#9650; Up")+btn("d","","&#9660; Down")+"</div>";
+  ["compass","compass-sm"].forEach(id=>{const el=document.getElementById(id);if(!el)return;
+    const keep=el.querySelector(".needle");el.innerHTML=html(id==="compass-sm");
+    if(!anim)el.querySelectorAll(".needle").forEach(n=>n.style.animation="none");});
+}
+function renderInv(){
+  const ul=document.getElementById("inv");const its=inv();
+  if(!its.length){ul.innerHTML='<li class="empty">Empty-handed</li>';return;}
+  ul.innerHTML=its.map(id=>{
+    const ic=potionOf(id)?'<span style="color:'+potionOf(id)+'">&#9679;</span>':esc(iconOf(id));
+    const tag=id==="torch"&&S.flags.torchLit?'<span class="tag">lit</span>':"";
+    return '<li data-c="examine '+esc(ITEMS[id].w[0])+'" title="Examine"><span class="ic">'+ic+'</span><span class="nm">'+esc(ITEMS[id].name)+"</span>"+tag+'<button type="button" data-c="use '+esc(ITEMS[id].w[0])+'">use</button></li>';
+  }).join("");
+}
+/* click to walk */
+let walkTimer=null;
+function stopWalk(){if(walkTimer){clearInterval(walkTimer);walkTimer=null;}}
+function pathTo(tx,ty){
+  const k=(x,y)=>x+","+y,prev={},q=[[S.px,S.py]];prev[k(S.px,S.py)]=null;
+  const goal=(x,y)=>{if(x===tx&&y===ty)return true;const fo=foeHere();return fo&&S.fpos[fo][0]===tx&&S.fpos[fo][1]===ty&&dist([x,y],[tx,ty])<=1&&!(x===tx&&y===ty);};
+  const solidT=solidAt(tx,ty,true)&&!gapDir(tx,ty);
+  let end=null;
+  while(q.length){const [x,y]=q.shift();
+    if(goal(x,y)||(solidT&&dist([x,y],[tx,ty])<=1&&(Math.abs(x-tx)+Math.abs(y-ty)===1))){end=[x,y];break;}
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy,kk=k(nx,ny);if(kk in prev)continue;
+      const isGoal=nx===tx&&ny===ty;
+      if(gapDir(nx,ny)){if(!isGoal)continue;}
+      else if(solidAt(nx,ny)||(isStair(nx,ny)&&!isGoal))continue;
+      prev[kk]=[x,y];q.push([nx,ny]);}}
+  if(!end)return null;
+  const path=[];let cur=end;while(cur&&!(cur[0]===S.px&&cur[1]===S.py)){path.unshift(cur);cur=prev[k(cur[0],cur[1])];}
+  return path;
+}
+cv.addEventListener("click",e=>{
+  if(!S||S.over)return;
+  const r=cv.getBoundingClientRect();const tx=Math.floor(((e.clientX-r.left)/r.width*view.cw+(view.cam||0))/TS),ty=Math.floor((e.clientY-r.top)/r.height*view.ch/TS);
+  const path=pathTo(tx,ty);stopWalk();
+  if(!path||!path.length)return;
+  const room=S.room;
+  walkTimer=setInterval(()=>{
+    const nxt=path.shift();
+    if(!nxt||S.room!==room||S.over){stopWalk();return;}
+    const bx=S.px,by=S.py;step(nxt[0]-S.px,nxt[1]-S.py);
+    if(S.room!==room||(S.px===bx&&S.py===by)||!path.length)stopWalk();
+  },95);
+});
+
+function step(dx,dy){
+  if(S.over||!picker.hidden)return;
+  const nx=S.px+dx,ny=S.py+dy;
+  const g=gapDir(nx,ny);
+  if(g){const r=go(g);if(r==="moved")S.moves++;status();return;}
+  if(solidAt(nx,ny)){
+    const f=foeHere();
+    if(f&&S.fpos[f][0]===nx&&S.fpos[f][1]===ny&&!(out.lastChild&&out.lastChild.textContent.includes("right in front of you")))say('<span class="t-foe">The '+esc(FOES[f].name)+" is right in front of you. ATTACK it, or back away!</span>");
+    return;
+  }
+  S.px=nx;S.py=ny;
+  const L=LAYOUT[S.room];
+  if(L.up&&L.up[0]===nx&&L.up[1]===ny){const r=go("u");if(r==="moved")S.moves++;else{S.px-=dx;S.py-=dy;}status();return;}
+  if(L.down&&L.down[0]===nx&&L.down[1]===ny){const r=go("d");if(r==="moved")S.moves++;else{S.px-=dx;S.py-=dy;}status();return;}
+  foeStep(false);
+  status();
+}
+function foeStep(fromCommand){
+  const f=foeHere();if(!f||S.over)return;
+  const F=FOES[f];
+  if(isDark()){
+    if(Math.random()<(fromCommand?0.6:0.25)){const d=Math.max(1,Math.round(rnd(1,3)*D().dmg));S.hp-=d;say('<span class="t-foe">Something unseen bites you in the dark! (-'+d+" HP)</span>");checkDeath("You die in the dark, never knowing what killed you.");}
+    return;
+  }
+  const p=S.fpos[f];
+  if(dist(p,ppos())<=1){
+    if(!fromCommand&&Math.random()>D().stepAtk)return;
+    if(Math.random()<D().miss){say('<span class="t-dim">'+esc(pick(F.miss))+"</span>");return;}
+    let d=Math.max(1,Math.round(rnd(F.dmg[0],F.dmg[1])*D().dmg));
+    if(has("shield"))d=Math.max(1,d-1);
+    S.hp-=d;
+    say('<span class="t-foe">'+esc(pick(F.atk))+" (-"+d+" HP)</span>");
+    checkDeath("The "+F.name+" has defeated you.");
+    return;
+  }
+  if(FOES[f].blocks)return;
+  if(Math.random()>D().move)return;
+  const sx=Math.sign(S.px-p[0]),sy=Math.sign(S.py-p[1]);
+  for(const [mx,my] of [[sx,sy],[sx,0],[0,sy]]){
+    if(!mx&&!my)continue;
+    const nx=p[0]+mx,ny=p[1]+my;
+    if(inside(nx,ny)&&!solidAt(nx,ny,true)&&!(nx===S.px&&ny===S.py)){S.fpos[f]=[nx,ny];break;}
+  }
+}
+
+/* ---------------- STATE ---------------- */
+let S;
+const DIFF={
+  easy:{name:"Squire",hp:30,dmg:.5,miss:.4,move:.4,stepAtk:.3,hints:Infinity,regen:false,save:true,bonus:0},
+  normal:{name:"Knight",hp:20,dmg:1,miss:.25,move:.65,stepAtk:.5,hints:Infinity,regen:false,save:true,bonus:0},
+  hard:{name:"Champion",puzzles:true,hp:16,dmg:1.35,miss:.15,move:.85,stepAtk:.7,hints:3,regen:true,save:true,bonus:0},
+  nightmare:{name:"Nightmare",puzzles:true,hp:12,dmg:1.7,miss:.08,move:1,stepAtk:.9,hints:0,regen:true,save:false,bonus:0}
+};
+const D=()=>DIFF[(S&&S.diff)||"normal"];
+const PZ=()=>!!D().puzzles;
+function newState(diff,mode){
+  diff=DIFF[diff]?diff:"normal";mode=mode==="xl"?"xl":"std";
+  const s={diff,mode,hintsUsed:0,room:"courtyard",hp:DIFF[diff].hp,maxhp:DIFF[diff].hp,moves:0,flags:{},loc:{},hidden:{},foes:{},visited:{},seen:{},over:false,px:18,py:11,ipos:{},fpos:{}};
+  for(const id in ITEMS){s.loc[id]=ITEMS[id].start;s.hidden[id]=!!ITEMS[id].hidden;}
+  for(const id in FOES){s.foes[id]=FOES[id].hp;s.fpos[id]=FHOME[id].slice();}
+  if(!DIFF[diff].puzzles){s.loc.salt=null;s.loc.oil=null;}
+  return s;
+}
+
+/* ---------------- OUTPUT ---------------- */
+const out=document.getElementById("out");
+function esc(t){return String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+function say(text,cls){const p=document.createElement("p");if(cls)p.className=cls;p.innerHTML=text;out.appendChild(p);trim();out.scrollTop=out.scrollHeight;}
+function sayt(text,cls){say(esc(text),cls);}
+function trim(){while(out.children.length>400)out.removeChild(out.firstChild);}
+let lastSavedRoom=null,lastOver=false;
+function status(){
+  document.getElementById("b-room").textContent=isDark()?"Darkness":ROOMS[S.room].name;
+  document.getElementById("b-hp").textContent=S.hp+" / "+S.maxhp;
+  document.getElementById("b-hpbar").style.width=Math.max(0,100*S.hp/S.maxhp)+"%";
+  document.getElementById("b-score").textContent=treasureCarried()+" / "+TT();
+  document.getElementById("b-moves").textContent=S.moves;
+  document.getElementById("b-diff").textContent=D().name;
+  render();renderInv();renderCompass();renderMap();
+  if(S.room!==lastSavedRoom||S.over!==lastOver){lastSavedRoom=S.room;lastOver=S.over;if(!S.over)autosave();}
+  saveStatus();
+}
+
+/* ---------------- HELPERS ---------------- */
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const val=(v)=>typeof v==="function"?v(S):v;
+const has=id=>S.loc[id]==="inv";
+const here=id=>S.loc[id]===S.room&&!S.hidden[id];
+const alive=id=>S.foes[id]>0;
+function foeHere(){for(const id in FOES)if(FOES[id].room===S.room&&alive(id))return id;return null;}
+function lightOn(){return S.flags.torchLit&&(has("torch")||S.loc.torch===S.room);}
+function isDark(r){r=r||S.room;return !!ROOMS[r].dark&&!lightOn();}
+function treasureCarried(){let t=0;for(const id in ITEMS)if(ITEMS[id].treasure&&has(id))t+=ITEMS[id].treasure;return t;}
+function itemsIn(r){return Object.keys(ITEMS).filter(id=>S.loc[id]===r&&!S.hidden[id]);}
+function inv(){return Object.keys(ITEMS).filter(has);}
+function article(n){return /^[aeiou]/i.test(n)?"an "+n:(/^(pouch|coil|loaf|vial|crown|bestiary)/.test(n)?"a "+n:"a "+n);}
+function itemSpan(id){return '<span class="t-item">'+esc(ITEMS[id].name)+"</span>";}
+function list(arr){if(arr.length<2)return arr.join("");return arr.slice(0,-1).join(", ")+" and "+arr[arr.length-1];}
+
+function matchWords(phrase,words){
+  const p=" "+phrase+" ";let best=0;
+  for(const w of words){if(p.includes(" "+w+" ")&&w.length>best)best=w.length;}
+  return best;
+}
+/* find a thing by name among: inventory, room items, enemy, scenery */
+function find(phrase,opts){
+  opts=opts||{};
+  if(!phrase)return null;
+  let best=null,score=0;
+  const consider=(type,id,words)=>{const m=matchWords(phrase,words);if(m>score){score=m;best={type,id};}};
+  if(!opts.invOnly)for(const id in ITEMS){if(here(id))consider("item",id,ITEMS[id].w);}
+  for(const id in ITEMS){if(has(id))consider("item",id,ITEMS[id].w);}
+  if(!opts.invOnly){
+    const f=foeHere();if(f)consider("foe",f,FOES[f].w);
+    (ROOMS[S.room].scenery||[]).forEach((sc,i)=>consider("scen",i,sc.w));
+  }
+  return best;
+}
+function knownItemName(phrase){for(const id in ITEMS)if(matchWords(phrase,ITEMS[id].w))return id;return null;}
+
+/* ---------------- DESCRIBE ---------------- */
+function look(full){
+  const r=ROOMS[S.room];
+  if(isDark()){
+    say('<span class="t-room">DARKNESS</span>');
+    sayt("It is pitch black. You can't see a thing, and you can hear something moving nearby. Without a light you should go back the way you came.");
+    const back=Object.keys(r.exits).filter(d=>!ROOMS[r.exits[d]].dark).map(d=>DIRNAME[d]);
+    if(back.length)say('<span class="t-dim">Way back: '+back.join(", ")+"</span>");
+    return;
+  }
+  say('<span class="t-room">'+esc(r.name.toUpperCase())+"</span>");
+  if(full||!S.visited[S.room])sayt(val(r.desc));
+  else sayt(val(r.desc));
+  S.visited[S.room]=true;
+  const its=itemsIn(S.room);
+  if(its.length)say("You see "+list(its.map(id=>'<span class="t-item">'+esc(article(ITEMS[id].name))+"</span>"))+".");
+  const f=foeHere();
+  if(f)say('<span class="t-foe">The '+esc(FOES[f].name)+" is here, ready to attack!</span>");
+  const ex=Object.keys(r.exits).filter(d=>r.exits[d]!=="OUTSIDE"||S.flags.gateOpen).map(d=>DIRNAME[d]);
+  say('<span class="t-dim">Exits: '+ex.join(", ")+"</span>");
+}
+
+/* ---------------- ACTIONS ---------------- */
+function go(d){
+  const r=ROOMS[S.room];
+  const dest=r.exits[d];
+  if(!dest){sayt(pick(["You can't go that way.","A solid wall blocks your way.","There's no exit "+DIRNAME[d]+"."]));return false;}
+  if(isDark()&&ROOMS[dest].dark){sayt("You stumble about in the pitch dark but can't find your way. You need a light.");return true;}
+  const f=foeHere();
+  if(f&&FOES[f].blocks&&FOES[f].blocks.includes(d)){say('<span class="t-foe">The '+esc(FOES[f].name)+" blocks your way!</span>");return true;}
+  // special exits
+  if(dest==="OUTSIDE"){
+    if(!S.flags.gateOpen){sayt("The portcullis is down. You rattle the bars, but they won't move an inch. The winch that raises it must be up in the gatehouse.");return true;}
+    win();return false;
+  }
+  if(S.room==="courtyard"&&d==="u"&&!S.flags.ironDoor){sayt("You climb the narrow stair, but the iron-bound door at the top is locked. You need a big key.");return true;}
+  if(S.room==="great_hall"&&d==="w"&&!S.flags.armoryDoor){sayt("The brass-studded door is locked.");return true;}
+  if(S.room==="well"&&d==="d"&&!S.flags.ropeTied){sayt("The well is far too deep to jump down. You'd need to tie a rope to the hook first.");return true;}
+  const lk=r.locks&&r.locks[d];
+  if(lk&&!S.flags[lk.flag]){
+    if(has(lk.key)){S.flags[lk.flag]=true;say('<span class="t-good">'+esc(lk.open)+"</span>");}
+    else{sayt(lk.msg);return true;}
+  }
+  S.room=dest;
+  arrive(d);
+  look();
+  const nf=foeHere();
+  if(nf&&!isDark()&&!S.seen[nf]){S.seen[nf]=true;say('<span class="t-foe">'+esc(FOES[nf].intro)+"</span>");}
+  else if(nf&&!isDark()){say('<span class="t-foe">The '+esc(FOES[nf].name)+" turns toward you again!</span>");}
+  return "moved";
+}
+
+function examine(phrase){
+  if(!phrase||/^(room|around|here|area)$/.test(phrase)){look(true);return true;}
+  if(isDark()){sayt("It's too dark to see anything.");return true;}
+  const t=find(phrase);
+  if(!t){
+    const k=knownItemName(phrase);
+    sayt(k?"You don't see the "+ITEMS[k].name+" here.":"You don't see anything like that here.");return true;
+  }
+  if(t.type==="item"){sayt(val(ITEMS[t.id].desc));return true;}
+  if(t.type==="foe"){say('<span class="t-foe">'+esc(FOES[t.id].desc)+"</span>");return true;}
+  const sc=ROOMS[S.room].scenery[t.id];
+  if(sc.reveal&&S.loc[sc.reveal]!=null){
+    const it=sc.reveal;
+    if(sc.guard&&alive(sc.guard)){sayt("The "+FOES[sc.guard].name+" won't give you the chance to search!");return true;}
+    if(S.hidden[it]){S.hidden[it]=false;sayt(val(sc.t));say('<span class="t-good">'+esc(sc.after)+"</span>");return true;}
+    sayt(sc.empty);return true;
+  }
+  sayt(val(sc.t));
+  return true;
+}
+
+function take(phrase){
+  if(isDark()){sayt("You grope around in the dark but find nothing.");return true;}
+  if(!phrase){sayt("Take what?");return false;}
+  if(phrase==="all"||phrase==="everything"){
+    const its=itemsIn(S.room);
+    if(!its.length){sayt("There's nothing here to take.");return true;}
+    its.forEach(id=>takeOne(id));return true;
+  }
+  const t=find(phrase);
+  if(!t){
+    const k=knownItemName(phrase);
+    sayt(k&&has(k)?"You already have it.":(k?"You don't see the "+ITEMS[k].name+" here.":"You don't see that here."));return true;
+  }
+  if(t.type==="foe"){sayt("You'd rather not get that close.");return true;}
+  if(t.type==="scen"){
+    if(S.room==="chapel"&&/water|font/.test(phrase)&&here("holywater")){takeOne("holywater");return true;}
+    sayt("That's not something you can carry.");return true;
+  }
+  if(has(t.id)){sayt("You already have the "+ITEMS[t.id].name+".");return true;}
+  takeOne(t.id);return true;
+}
+function takeOne(id){
+  const g=GUARDS[id];
+  if(g&&alive(g)&&FOES[g].room===S.room){say('<span class="t-foe">The '+esc(FOES[g].name)+" stands in your way. You can't reach the "+esc(ITEMS[id].name)+"!</span>");return;}
+  const ip=S.ipos[id]||IPOS[id];
+  if(ip&&dist(ip,ppos())>1){say("The "+itemSpan(id)+" is out of reach. Walk over next to it first.");return;}
+  S.loc[id]="inv";
+  say("Taken: "+itemSpan(id)+"."+(ITEMS[id].treasure?' <span class="t-good">(+'+ITEMS[id].treasure+" treasure)</span>":""));
+}
+function drop(phrase){
+  const t=find(phrase,{invOnly:true});
+  if(!t){sayt("You aren't carrying that.");return false;}
+  S.loc[t.id]=S.room;S.ipos[t.id]=ppos();say("Dropped: "+itemSpan(t.id)+".");return true;
+}
+function inventory(){
+  const its=inv();
+  if(!its.length){sayt("You are empty-handed.");return;}
+  say("You are carrying:");
+  say(its.map(id=>"  "+itemSpan(id)+(id==="torch"&&S.flags.torchLit?' <span class="t-mag">(burning)</span>':"")).join("\n"));
+}
+
+function light(phrase){
+  if(phrase&&!/torch|tinder|fire|it/.test(phrase)){sayt("You can't light that.");return true;}
+  if(!has("torch")){sayt(here("torch")?"You'd better pick up the torch first.":"You have nothing to light.");return true;}
+  if(S.flags.torchLit){sayt("The torch is already burning.");return true;}
+  if(!has("tinderbox")){sayt("You have nothing to light it with. You need flint and tinder.");return true;}
+  S.flags.torchLit=true;
+  say('<span class="t-good">You strike flint on steel. Sparks catch the tinder, and the torch flares into crackling flame!</span>');
+  if(ROOMS[S.room].dark){look();const f=foeHere();if(f&&!S.seen[f]){S.seen[f]=true;say('<span class="t-foe">'+esc(FOES[f].intro)+"</span>");}}
+  return true;
+}
+
+function readThing(phrase){
+  if(isDark()){sayt("It's too dark to read.");return true;}
+  const t=find(phrase||"book");
+  if(t&&t.type==="item"&&t.id==="book"&&PZ()){
+    say('<span class="t-hi">BESTIARY OF THE KEEP</span>\n<span class="t-dim">most pages torn out. What remains is written in riddles</span>\n'+
+      esc("  - The great weaver shrinks from a small piece of the sun.\n  - Edges slip between the ribs of the walking dead. What the smith swings, they cannot bear.\n  - Little blades bounce off the brute. Bring the biggest bite the armory owns.\n  - The Grey Lady fears the metal of the moon, but only when it shines. Black silver is no better than lead.\n    (Tarnish yields to salt and water, scrubbed hard.)\n  - The watcher of stone cannot be cut. What the priest has blessed, the stone forgets.\n  - Three flasks: the colour of a wound mends, the colour of the sky strengthens, the colour of the swamp kills.\n  - A rusted gate will not rise for any arm. The smith knew how to loosen iron."));
+    return true;
+  }
+  if(t&&t.type==="item"&&t.id==="book"){
+    say('<span class="t-hi">BESTIARY OF THE KEEP</span>\n<span class="t-dim">scrawled in the last warden\'s hand</span>\n'+
+      esc("  - The great weaver fears only flame.\n  - Some bones still walk. Blades slip through ribs; crush them instead.\n  - The ogre's hide turns knives. Only a war axe bites deep.\n  - The Grey Lady is a ghost. Only silver can touch her.\n  - The stone watcher cannot be cut. Holy water undoes it.\n  - Of potions: red mends, blue strengthens, green kills."));
+    return true;
+  }
+  if(t&&t.type==="scen"){examine(phrase);return true;}
+  sayt("There's nothing to read there.");return true;
+}
+
+function eat(phrase){
+  const t=find(phrase,{invOnly:true});
+  if(!t){sayt(phrase?"You aren't carrying that.":"Eat what?");return false;}
+  if(t.id!=="bread"){sayt(ITEMS[t.id].potion?"Try drinking it instead.":"That's not edible.");return true;}
+  S.loc.bread=null;const h=Math.min(6,S.maxhp-S.hp);S.hp+=h;
+  say('<span class="t-good">You gnaw through the stale bread. It tastes like victory. (+'+h+" HP)</span>");return true;
+}
+function drink(phrase){
+  const t=find(phrase,{invOnly:true});
+  if(!t){
+    if(S.room==="chapel"&&/water|font/.test(phrase||"")){sayt("You sip from the font. It is cold and pure, and you feel calm, but nothing more.");return true;}
+    sayt(phrase?"You aren't carrying that.":"Drink what?");return false;
+  }
+  const id=t.id,kd=ITEMS[id].kind||id;
+  if(kd==="redpotion"){S.loc[id]=null;const h=Math.min(15,S.maxhp-S.hp);S.hp+=h;say('<span class="t-good">Warmth spreads through you as your wounds close. (+'+h+" HP)</span>");return true;}
+  if(kd==="bluepotion"){S.loc[id]=null;S.maxhp+=10;S.hp=S.maxhp;say('<span class="t-good">The blue potion fizzes on your tongue. You feel stronger than ever! (Max HP is now '+S.maxhp+", fully healed)</span>");return true;}
+  if(kd==="greenpotion"){S.loc[id]=null;S.hp-=8;say('<span class="t-foe">It burns like fire going down! You double over in agony. That was poison. (-8 HP)</span>');checkDeath("The poison finishes what it started.");return true;}
+  if(id==="holywater"){sayt("It's blessed water. You'd do better to save it for something unholy.");return true;}
+  sayt("You can't drink that.");return true;
+}
+
+function attack(target,weapon){
+  if(isDark()){sayt("You flail blindly in the dark.");return true;}
+  const f=foeHere();
+  if(!f){sayt("There's nothing here to fight.");return true;}
+  if(target){const t=find(target);if(!t||t.type!=="foe"){sayt("You can't attack that.");return true;}}
+  const F=FOES[f];
+  let w=null;
+  if(weapon){
+    const t=find(weapon,{invOnly:true});
+    if(!t){sayt("You don't have that.");return false;}
+    w=t.id;
+  }else{
+    if(has(F.weak))w=F.weak;
+    else{const ws=inv().filter(id=>ITEMS[id].weapon);w=ws[0]||null;}
+  }
+  const far=dist(S.fpos[f],ppos());
+  if(w==="holywater"?far>6:far>1){say("The "+esc(F.name)+" is too far away to hit. "+(w==="holywater"?"Get a little closer before you throw.":"Walk up next to it first, or wait for it to come to you."));return true;}
+  if(PZ()&&w==="dagger"&&!S.flags.daggerShiny){sayt("The dagger passes through her like smoke. Its silver is so black with tarnish it might as well be lead. You'd need to make it shine.");return true;}
+  if(w===F.weak&&(w!=="torch"||S.flags.torchLit)){
+    say('<span class="t-hi">'+esc(F.hit)+"</span>");
+    S.foes[f]-=F.oneShot?99:rnd(3,5);
+    if(w==="holywater")S.loc.holywater=null;
+    if(S.foes[f]<=0){
+      S.foes[f]=0;
+      say('<span class="t-good">'+esc(F.death)+"</span>");
+      if(F.room==="throne_room"&&S.loc.crank==null&&!S.flags.crankFitted){S.loc.crank=S.room;S.ipos.crank=S.fpos[f].slice();}
+      if(F.drops){S.loc[F.drops]=S.room;S.ipos[F.drops]=S.fpos[f].slice();}
+      return "killed";
+    }
+    say('<span class="t-dim">It staggers but keeps fighting.</span>');
+    return true;
+  }
+  if(!w){sayt("You punch it with your bare hands. That accomplishes nothing except hurting your knuckles.");return true;}
+  if(w==="torch"&&!S.flags.torchLit&&F.weak==="torch"){sayt("You wave the unlit torch at it. It isn't impressed. If only it were burning...");return true;}
+  sayt("You attack with the "+ITEMS[w].name+". "+F.wrong);
+  return true;
+}
+
+function unlock(phrase){
+  if(isDark()){sayt("You can't find a keyhole in the dark.");return true;}
+  const r=S.room;
+  if(r==="great_hall"&&(!phrase||/door|lock|brass|west/.test(phrase))){
+    if(S.flags.armoryDoor){sayt("It's already unlocked.");return true;}
+    if(!has("brasskey")){sayt(has("smallkey")||has("ironkey")?"None of your keys fit this brass lock.":"You need a key for that.");return true;}
+    S.flags.armoryDoor=true;say('<span class="t-good">The brass key turns with a satisfying clunk. The armory door swings open to the west.</span>');return true;
+  }
+  if(r==="courtyard"&&(!phrase||/door|lock|iron|stair/.test(phrase))){
+    if(S.flags.ironDoor){sayt("It's already unlocked.");return true;}
+    if(!has("ironkey")){sayt(has("brasskey")||has("smallkey")?"None of your keys fit that heavy lock.":"You need a big key for that door.");return true;}
+    S.flags.ironDoor=true;say('<span class="t-good">You climb the stair and turn the iron key. With a groan, the door to the gatehouse opens. The way up is clear.</span>');return true;
+  }
+  if(r==="bedchamber"&&(!phrase||/chest|lock|box|lid/.test(phrase))){
+    if(S.flags.chestOpen){sayt("The chest is already open.");return true;}
+    if(!has("smallkey")&&!S.flags.chestUnlocked){sayt("The chest is locked. It needs a small key.");return true;}
+    if(PZ()){
+      if(!S.flags.chestUnlocked){S.flags.chestUnlocked=true;say('<span class="t-good">The small key turns with a click.</span>');}
+      sayt("But the lid still won't lift. Below the keyhole are three brass dials, each marked MOON, WOLF, RAVEN, ROSE, TOWER and SUN. Scratched beside them: WHAT I SEE FROM MY PILLOW. FIRST THE WINDOW, THEN THE WALL, THEN THE DOOR.");
+      say('<span class="t-dim">(Try SET DIALS TO followed by three words.)</span>');return true;
+    }
+    S.flags.chestOpen=true;S.loc.ironkey=r;S.loc.ring=r;
+    say('<span class="t-good">The small key clicks in the lock and you lift the heavy lid. Inside, on faded velvet, lie '+itemSpan("ironkey")+" and "+itemSpan("ring")+".</span>");return true;
+  }
+  if(r==="courtyard"&&/portcullis|gate/.test(phrase||"")){sayt("The portcullis has no lock. It's raised by the winch in the gatehouse above.");return true;}
+  const L=ROOMS[r].locks;
+  if(L){for(const d in L){const lk=L[d];if(S.flags[lk.flag])continue;
+    if(has(lk.key)){S.flags[lk.flag]=true;say('<span class="t-good">'+esc(lk.open)+"</span>");return true;}
+    sayt(lk.msg);return true;}}
+  sayt("There's nothing here to unlock.");return true;
+}
+function openThing(phrase){
+  if(/chest|lid|box/.test(phrase||"")&&S.room==="bedchamber"&&S.flags.chestOpen){sayt("It's already open.");return true;}
+  if(/portcullis|gate/.test(phrase||"")){sayt(S.flags.gateOpen?"It's already open.":"The portcullis is far too heavy to lift by hand. The winch in the gatehouse raises it.");return true;}
+  if(/trapdoor/.test(phrase||"")){sayt("It's already open.");return true;}
+  return unlock(phrase);
+}
+
+function tie(phrase){
+  if(!/rope/.test(phrase||"rope")){sayt("You can't tie that.");return true;}
+  if(!has("rope")){sayt(S.flags.ropeTied?"The rope is already tied.":"You don't have a rope.");return true;}
+  if(S.room!=="well"){sayt("There's nothing useful to tie it to here.");return true;}
+  S.loc.rope="well_tied";S.flags.ropeTied=true;
+  say('<span class="t-good">You knot the rope firmly around the iron hook and drop the coil into the well. You can climb down now.</span>');return true;
+}
+function fitCrank(){
+  if(!has("crank")){sayt(S.flags.crankFitted?"The crank is already on the winch.":"You don't have anything that fits the winch.");return true;}
+  if(S.room!=="gatehouse"){sayt("There's nothing here for it to fit.");return true;}
+  S.loc.crank="fitted";S.flags.crankFitted=true;
+  say('<span class="t-good">You slide the iron crank onto the winch\'s square axle. It fits perfectly.</span>');return true;
+}
+function setDials(words){
+  if(S.room!=="bedchamber"){sayt("There are no dials here.");return true;}
+  if(S.flags.chestOpen){sayt("The chest is already open.");return true;}
+  if(!PZ()){sayt("The chest only has a keyhole.");return true;}
+  if(!S.flags.chestUnlocked){sayt("The dials won't move while the keyhole is still locked.");return true;}
+  const ws=(words||"").split(/[\s,]+/).filter(w=>/^(moon|wolf|raven|rose|tower|sun)$/.test(w));
+  if(ws.length!==3){sayt("Each dial shows MOON, WOLF, RAVEN, ROSE, TOWER or SUN. Name three of them in order, like SET DIALS TO SUN ROSE TOWER.");return true;}
+  sayt("Click. Click. Click. You turn the dials to "+ws.join(", ").toUpperCase()+".");
+  if(ws.join(" ")==="moon wolf raven"){
+    S.flags.chestOpen=true;S.loc.ironkey="bedchamber";S.loc.ring="bedchamber";
+    say('<span class="t-good">Something clunks deep inside the chest, and the heavy lid swings up. Inside, on faded velvet, lie '+itemSpan("ironkey")+" and "+itemSpan("ring")+".</span>");return true;
+  }
+  S.hp-=1;say('<span class="t-foe">A hidden needle jabs your thumb. Wrong combination! (-1 HP)</span>');
+  checkDeath("Pricked to death by a jewellery box. The bards will not sing of this.");return true;
+}
+function polish(){
+  if(!has("dagger")){sayt("You have nothing that needs polishing.");return true;}
+  if(!PZ()||S.flags.daggerShiny){sayt("The silver dagger already gleams.");return true;}
+  const water=["cistern","well","chapel"].includes(S.room);
+  if(!has("salt")){sayt(water?"You scrub the blade in the water with your fingers, but the black tarnish won't budge. You need something gritty to scour it with.":"You rub the blade on your sleeve. The tarnish doesn't care.");return true;}
+  if(!water){sayt("Dry salt just scratches at the tarnish. You need water too.");return true;}
+  S.flags.daggerShiny=true;S.loc.salt=null;
+  say('<span class="t-good">You wet the salt and scrub the blade hard. The black melts away, and the silver dagger gleams like moonlight.</span>');return true;
+}
+function oilWinch(){
+  if(!has("oil")){sayt("You have nothing to oil it with.");return true;}
+  if(S.room!=="gatehouse"){sayt("There's nothing here that needs oiling.");return true;}
+  S.flags.winchOiled=true;S.loc.oil=null;
+  say('<span class="t-good">You pour the smithing oil over the rusted axle and gears. The rust hisses and darkens, and the winch creaks a little looser.</span>');return true;
+}
+function turn(phrase){
+  if(S.room!=="gatehouse"){sayt("There's nothing here to turn.");return true;}
+  if(S.flags.gateOpen){sayt("The chain is already wound tight. The gate is open.");return true;}
+  if(!S.flags.crankFitted){
+    if(has("crank")){fitCrank();}
+    else{sayt("The winch has no handle. You strain at the chain, but it's hopeless without the crank.");return true;}
+  }
+  if(XL()&&WINGDEFS.some(wd=>S.loc[wd.sigil.id]!=="socket")){const n=WINGDEFS.filter(wd=>S.loc[wd.sigil.id]==="socket").length;sayt("The crank won't move. Glowing warding chains lock the winch, and "+(4-n)+" of the four sockets are still empty. The fountain in the courtyard tells where the sigils lie.");return true;}
+  if(PZ()&&!S.flags.winchOiled){sayt("You heave on the crank until your arms shake, but the winch is rusted solid. Flakes of red rust drift down like snow. Something needs to loosen it.");return true;}
+  S.flags.gateOpen=true;
+  say('<span class="t-good">You throw your weight on the crank. Slowly, clank by clank, the chain winds in. Below, with a shriek of iron, the portcullis rises! The way south from the courtyard is OPEN.</span>');return true;
+}
+
+function use(phrase){
+  if(!phrase){sayt("Use what?");return false;}
+  const m=phrase.match(/^(.+?)\s+(?:on|with|at|in|into|to)\s+(.+)$/);
+  const a=m?m[1]:phrase,b=m?m[2]:"";
+  const t=find(a,{invOnly:true})||find(a);
+  if(!t){sayt("You don't have anything like that.");return false;}
+  if(t.type!=="item"){return examine(a);}
+  const id=t.id;
+  if(!has(id)){sayt("You'd need to pick it up first.");return true;}
+  const f=foeHere();
+  if(f&&(ITEMS[id].weapon||b))return attack(b||null,a);
+  if(ITEMS[id].sigil)return placeSigils();
+  if(ITEMS[id].kind)return drink(a);
+  if(ITEMS[id].key&&!["brasskey","ironkey","smallkey"].includes(id))return unlock("");
+  switch(id){
+    case "torch":case "tinderbox":return light("torch");
+    case "rope":return tie("rope");
+    case "crank":return S.room==="gatehouse"&&S.flags.crankFitted?turn():fitCrank();
+    case "bread":return eat("bread");
+    case "redpotion":case "bluepotion":case "greenpotion":return drink(a);
+    case "brasskey":case "ironkey":case "smallkey":return unlock(b||"");
+    case "book":return readThing("book");
+  }
+  sayt("You can't think of a way to use that here.");return true;
+}
+
+function hint(){
+  const lim=D().hints;
+  if(S.hintsUsed>=lim){say('<span class="t-mag">'+(lim===0?"No hints in Nightmare mode. You're on your own!":"You've used all "+lim+" hints for this game.")+"</span>");return;}
+  S.hintsUsed++;
+  if(lim!==Infinity)say('<span class="t-dim">(Hint '+S.hintsUsed+" of "+lim+")</span>");
+  const steps=[
+    [()=>coreHint()!==null,()=>coreHint()],
+    [()=>XL()&&xlNext()!==null,()=>xlNext()],
+    [()=>!S.flags.crankFitted,"Go up to the gatehouse and PUT CRANK ON WINCH."],
+    [()=>PZ()&&!S.flags.winchOiled&&!has("oil"),"The winch is rusted. A blacksmith would keep oil near the forge in the stables."],
+    [()=>PZ()&&!S.flags.winchOiled,"POUR OIL ON WINCH in the gatehouse."],
+    [()=>!S.flags.gateOpen,"Type TURN CRANK."],
+    [()=>Object.keys(STD.FOES).some(f=>alive(f)),()=>{const f=Object.keys(STD.FOES).find(f=>alive(f));return "The gate is open! Go south from the courtyard to escape. For more treasure, the "+FOES[f].name+" in the "+ROOMS[FOES[f].room].name+" still guards something. It fears the "+ITEMS[FOES[f].weak].name+".";}],
+    [()=>true,"The gate is open. Go south from the courtyard to escape!"]
+  ];
+  for(const [c,t] of steps)if(c()){say('<span class="t-mag">HINT: '+esc(typeof t==="function"?t():t)+"</span>");return;}
+}
+
+function help(){
+  say('<span class="t-hi">HOW TO PLAY</span>\n'+esc(
+"Walk your hooded hero around each room with the ARROW KEYS, by clicking the map, or\n"+
+"with the arrow pad on a phone. Walk through gaps in the walls and onto stairs to change rooms.\n"+
+"Once you're in a room, type commands and press Enter. You need to stand next to\n"+
+"an item to take it, and next to a monster to hit it. Commands include:\n\n"+
+"  MOVE      north, south, east, west, up, down  (or N S E W U D)\n"+
+"  LOOK      look  (L)  -  describe the room again\n"+
+"  EXAMINE   examine hay, x bones, look at portrait, what is the spider?\n"+
+"  SEARCH    search shelves  -  examining things often finds hidden items\n"+
+"  ITEMS     take torch, take all, drop rope, inventory (I)\n"+
+"  USE       light torch, read book, eat bread, drink red potion,\n"+
+"            unlock door, open chest, tie rope, use key, turn crank\n"+
+"  FIGHT     attack spider with torch, kill ogre with axe, throw water at gargoyle\n"+
+"  OTHER     hint, score, save, load, restart\n\n"+
+"Each monster can only be beaten by one particular weapon. Examine a monster\n"+
+"to learn its weakness. Monsters strike back every turn you stay with them,\n"+
+"so retreat and heal with food or potions if you're hurt. Not every potion\n"+
+"is your friend; examine before you drink."));
+}
+
+function score(){
+  const t=treasureCarried();
+  sayt("You are carrying "+t+" of "+TT()+" treasure points. Escaping the castle is worth another 25. Moves: "+S.moves+"."+(XL()?" Sigils placed: "+WINGDEFS.filter(wd=>S.loc[wd.sigil.id]==="socket").length+" of 4.":""));
+}
+
+function win(){
+  S.over=true;store(AUTO,null);
+  const t=treasureCarried(),total=t+25;
+  say('<span class="t-good">You duck under the raised portcullis and run down the moonlit road. Behind you, Blackspire Castle fades into the mist.</span>');
+  say('<span class="t-hi">*** YOU HAVE ESCAPED! ***</span>');
+  const mx=TT()+25,pc=total/mx;
+  const rank=pc>=1?"Legend of Blackspire":pc>=.7?"Master Thief":pc>=.5?"Bold Adventurer":pc>=.35?"Lucky Wanderer":"Survivor";
+  say("Final score: <span class=\"t-item\">"+total+" / "+mx+"</span>"+(XL()?" (XL castle)":"")+" in "+S.moves+" moves on "+D().name+" difficulty.\nRank: <span class=\"t-mag\">"+rank+"</span>");
+  sayt("Type RESTART to play again.");
+}
+function checkDeath(cause){
+  if(S.hp>0)return false;
+  S.hp=0;S.over=true;if(!D().save)store(AUTO,null);status();
+  say('<span class="t-foe">'+esc(cause)+"</span>");
+  say('<span class="t-foe">*** YOU HAVE DIED ***</span>');
+  sayt(D().save?"Type LOAD to go back to your last save, or RESTART to begin again.":"In Nightmare mode, death is final. Type RESTART to try again.");
+  return true;
+}
+function foeTurn(){foeStep(true);}
+
+/* ---------------- SAVE ---------------- */
+const KEY="blackspire-save-v2",AUTO="blackspire-auto-v1";
+function store(k,v){try{if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);return true;}catch(e){return false;}}
+function fetchSave(k){try{const d=localStorage.getItem(k);if(!d)return null;const o=JSON.parse(d);return o&&o.state?o:{state:o,time:0,log:""};}catch(e){return null;}}
+function packSave(){return JSON.stringify({state:S,roomName:ROOMS[S.room].name,time:Date.now(),log:[...out.children].slice(-60).map(n=>n.outerHTML).join("")});}
+function latestSave(){
+  const m=fetchSave(KEY),a=fetchSave(AUTO);
+  if(m&&a)return (a.time>=m.time?a:m);
+  return m||a;
+}
+let lastAuto=0,autoTimer=null;
+function autosave(){
+  if(!S||S.over||!picker.hidden)return;
+  if(store(AUTO,packSave())){lastAuto=Date.now();saveStatus();}
+}
+function ago(t){if(!t)return "";const s=Math.round((Date.now()-t)/1000);if(s<10)return "just now";if(s<60)return s+" seconds ago";const m=Math.round(s/60);if(m<60)return m+(m===1?" minute ago":" minutes ago");const h=Math.round(m/60);if(h<24)return h+(h===1?" hour ago":" hours ago");const d=Math.round(h/24);return d+(d===1?" day ago":" days ago");}
+function saveStatus(){
+  const el=document.getElementById("savestat");if(!el||!S)return;
+  const nm=!D().save;
+  document.getElementById("sv-save").disabled=nm;document.getElementById("sv-code").disabled=nm;document.getElementById("sv-use").disabled=false;
+  document.getElementById("hdrsave").hidden=nm||S.over;
+  document.getElementById("sv-load").disabled=nm||!latestSave();
+  if(S.over){el.className="";el.textContent=nm?"Nightmare mode: your adventure has ended.":"Load your last save to try again.";return;}
+  el.className=lastAuto?"ok":"";
+  el.textContent=(nm?"Nightmare mode keeps one save so you can come back later, but it's lost if you die. ":"")+(lastAuto?"Saved automatically "+ago(lastAuto)+".":"Your game saves itself every time you enter a room.");
+}
+setInterval(saveStatus,15000);
+function save(){
+  if(!D().save){sayt("There's no saving in Nightmare mode. Your progress is kept only so you can come back later.");return;}
+  if(store(KEY,packSave())){store(AUTO,packSave());lastAuto=Date.now();say('<span class="t-good">Game saved. You can close the page and pick up right here later.</span>');saveStatus();}
+  else sayt("Saving isn't available in this browser window. Use GET SAVE CODE in the Progress panel instead.");
+}
+function restoreFrom(o,msg){
+  loadWorld(o.state.mode,o.state.seed);compassRoom=null;
+  S=o.state;if(!S.ipos)S.ipos={};if(!S.fpos)S.fpos={};
+  picker.hidden=true;out.innerHTML=o.log||"";
+  say('<span class="t-good">'+esc(msg)+"</span>");look(true);status();
+}
+function load(){
+  if(S&&!D().save&&S.over){sayt("In Nightmare mode, death is final. Type RESTART to try again.");return;}
+  const o=latestSave();
+  if(!o){sayt("There's no saved game yet. Type SAVE to make one.");return;}
+  restoreFrom(o,"Saved game restored ("+ago(o.time)+").");
+}
+function encodeCode(){return "BSP1-"+btoa(unescape(encodeURIComponent(JSON.stringify(S))));}
+function decodeCode(t){t=(t||"").trim().replace(/\s+/g,"");if(!t.startsWith("BSP1-"))return null;try{const st=JSON.parse(decodeURIComponent(escape(atob(t.slice(5)))));if(!st||!st.room)return null;loadWorld(st.mode,st.seed);const ok=!!ROOMS[st.room];if(!ok)loadWorld(S&&S.mode,S&&S.seed);return ok?st:null;}catch(e){return null;}}
+const codebox=document.getElementById("codebox"),codetext=document.getElementById("codetext"),codeact=document.getElementById("code-act"),codehelp=document.getElementById("codehelp");
+let codeMode="get";
+document.getElementById("sv-save").addEventListener("click",()=>{save();status();});
+document.getElementById("hdrsave").addEventListener("click",()=>{if(!picker.hidden)return;save();status();});
+document.getElementById("sv-load").addEventListener("click",()=>{say('<span class="t-cmd">&gt; load</span>');load();status();});
+document.getElementById("sv-code").addEventListener("click",()=>{codeMode="get";codebox.hidden=false;codetext.value=encodeCode();codetext.readOnly=true;codeact.textContent="Copy code";codehelp.textContent="Copy this code somewhere safe. Enter it later, on any device, to continue from this exact spot.";codetext.focus();codetext.select();});
+document.getElementById("sv-use").addEventListener("click",()=>{codeMode="use";codebox.hidden=false;codetext.value="";codetext.readOnly=false;codeact.textContent="Load this code";codehelp.textContent="Paste a save code here.";codetext.focus();});
+document.getElementById("code-close").addEventListener("click",()=>{codebox.hidden=true;});
+codeact.addEventListener("click",()=>{
+  if(codeMode==="get"){
+    const done=()=>{codeact.textContent="Copied";setTimeout(()=>{codeact.textContent="Copy code";},1500);};
+    try{navigator.clipboard.writeText(codetext.value).then(done,()=>{codetext.select();codehelp.textContent="Press Ctrl+C (or Cmd+C) to copy the selected code.";});}catch(e){codetext.select();}
+    return;
+  }
+  const st=decodeCode(codetext.value);
+  if(!st){codehelp.textContent="That code doesn't look right. Check that you pasted the whole thing, starting with BSP1-.";return;}
+  codebox.hidden=true;restoreFrom({state:st,log:""},"Save code loaded. Welcome back!");
+});
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="s"){e.preventDefault();if(picker.hidden&&S&&!S.over){save();status();}}});
+
+/* ---------------- PARSER ---------------- */
+function normalize(t){
+  return t.toLowerCase().replace(/[?!.,;:"]/g," ").replace(/\b(the|a|an|some|my|please)\b/g," ").replace(/\s+/g," ").trim();
+}
+function parse(raw){
+  if(!picker.hidden)return;
+  const c=normalize(raw);
+  if(!c)return;
+  say('<span class="t-cmd">&gt; '+esc(raw)+"</span>");
+  if(S.over){
+    if(/^(restart|new|again|play again|start over)$/.test(c)){restart();return;}
+    if(/^(load|restore)$/.test(c)){load();status();return;}
+    sayt("The game is over. Type RESTART to play again or LOAD to restore a save.");return;
+  }
+  let res=run(c);
+  if(res===undefined)res=true;
+  if(res&&res!=="free"){
+    S.moves++;if(S.moves%5===0)setTimeout(autosave,0);
+    if(res!=="moved"&&res!=="killed")foeTurn();
+  }
+  status();
+}
+function run(c){
+  let m;
+  // free commands (no turn passes)
+  if(/^(help|h|commands|\?)$/.test(c)){help();return "free";}
+  if(/^(hint|hints|clue)$/.test(c)){hint();return "free";}
+  if(/^(score|points)$/.test(c)){score();return "free";}
+  if(/^save$/.test(c)){save();return "free";}
+  if(/^(load|restore)$/.test(c)){load();return "free";}
+  if(/^(restart|new game)$/.test(c)){restart();return "free";}
+  if(/^(quit|q|exit)$/.test(c)){sayt("There's no quitting Blackspire Castle. Type RESTART to begin again, or just close the page.");return "free";}
+  if(/^(i|inv|inventory|what am i carrying|what do i have|items)$/.test(c)){inventory();return "free";}
+  if(/^(health|hp|status|how am i|diagnose)$/.test(c)){sayt("You have "+S.hp+" of "+S.maxhp+" hit points.");return "free";}
+
+  // movement
+  if((m=c.match(/^(?:go|walk|run|move|head|climb|travel)?\s*(?:to\s+)?(n|s|e|w|u|d|north|south|east|west|up|down|upstairs|downstairs)$/)))return go(DIRWORD[m[1]]);
+  if(/^(climb|climb down|go down|descend|climb rope|climb down rope|go down well|climb down well|enter well)$/.test(c)){
+    if(S.room==="well")return go("d");
+    if(S.room==="cistern"&&/climb rope|climb$/.test(c))return go("u");
+  }
+  if(/^(climb up|ascend|climb up rope)$/.test(c))return go("u");
+  if(/^(escape|leave|flee|exit castle)$/.test(c)){if(S.room==="courtyard")return go("s");sayt("You need to get the portcullis open and leave through the courtyard to the south.");return true;}
+
+  // look / examine / ask
+  if(/^(l|look|look around|where am i|what is here|whats here|what do i see|describe room)$/.test(c)){look(true);return true;}
+  if((m=c.match(/^(?:look at|look in|look into|look under|look behind|look|l|examine|exam|x|inspect|check|study|search|investigate|describe|what is|whats|what s|what are|who is|identify|ask about|tell me about)\s+(.+)$/)))return examine(m[1]);
+  if(/^(search|investigate|examine)$/.test(c)){sayt("Search what? Try examining the things mentioned in the room description.");return "free";}
+
+  if((m=c.match(/^(?:take|get|grab|pick up|pick|carry|collect|steal|fill|fill vial with)\s+(.+?)(?:\s+up)?$/)))return take(m[1]);
+  if((m=c.match(/^(?:drop|discard|leave|put down)\s+(.+)$/)))return drop(m[1]);
+
+  if(/^(put|place|insert|set|use|fit|press)\b.*\bsigils?\b/.test(c)||/^place sigils?$/.test(c))return placeSigils();
+  if((m=c.match(/^(?:put|place|fit|attach|insert|use)\s+(.*crank.*|.*handle.*)\s+(?:on|in|into|onto|to)\s+(.+)$/)))return fitCrank();
+  if((m=c.match(/^(?:turn|crank|wind|rotate|pull|push|use|operate)\s*(.*)$/))&&/crank|winch|handle|wheel|chain/.test(m[1]||"")&&!/^use crank$/.test(c)&&!/\boil\b/.test(c)){
+    if(/^(put|place|fit)/.test(c))return fitCrank();
+    return turn(m[1]);
+  }
+  if((m=c.match(/^(?:set|turn|spin|rotate|enter|dial)\s+(?:dials?|lock|combination)?\s*(?:to\s+)?(.*)$/))&&/\b(moon|wolf|raven|rose|tower|sun)\b/.test(m[1]))return setDials(m[1]);
+  if(/^(set|turn|spin|use|try) (dials?|lock|combination)$/.test(c))return setDials("");
+  if(/^(polish|clean|shine|scrub|scour|rub|wash)\b/.test(c)&&/dagger|blade|silver|salt/.test(c))return polish();
+  if(/^(?:use\s+salt|put salt.*|pour salt.*)$/.test(c))return polish();
+  if(/\boil\b/.test(c)&&/^(oil|pour|use|grease|apply|rub|put|splash)\b/.test(c))return oilWinch();
+  if((m=c.match(/^(?:light|ignite|kindle)\s*(.*)$/)))return light(m[1].replace(/\s+with\s+.*/,""));
+  if((m=c.match(/^(?:read|peruse)\s*(.*)$/)))return readThing(m[1]);
+  if((m=c.match(/^(?:eat|consume)\s+(.+)$/)))return eat(m[1]);
+  if((m=c.match(/^(?:drink|quaff|sip|swallow)\s+(.+)$/)))return drink(m[1]);
+  if((m=c.match(/^(?:tie|attach|fasten|knot)\s+(.+?)(?:\s+(?:to|on|around)\s+.+)?$/)))return tie(m[1]);
+  if((m=c.match(/^(?:unlock)\s*(.*?)(?:\s+with\s+.+)?$/)))return unlock(m[1]);
+  if((m=c.match(/^(?:open)\s*(.*?)(?:\s+with\s+.+)?$/)))return openThing(m[1]);
+
+  if((m=c.match(/^(?:throw|hurl|splash|toss)\s+(.+?)\s+(?:at|on|onto)\s+(.+)$/)))return attack(m[2],m[1]);
+  if((m=c.match(/^(?:throw|hurl|splash|toss)\s+(.+)$/))){if(foeHere())return attack(null,m[1]);return drop(m[1]);}
+  if((m=c.match(/^(?:attack|kill|hit|fight|strike|stab|slay|smash|chop|slash|burn|swing at|swing|bash)\s*(.*?)(?:\s+(?:with|using)\s+(.+))?$/)))return attack(m[1]||null,m[2]||null);
+
+  if((m=c.match(/^use\s+(.+)$/)))return use(m[1]);
+  if(/^(wait|z|rest|sleep)$/.test(c)){sayt(foeHere()?"You hesitate...":"Time passes. The castle creaks and settles around you.");return true;}
+  if(/^(pray)$/.test(c)){sayt(S.room==="chapel"?"You kneel and pray. The moonlight seems a little brighter.":"You mutter a quick prayer.");return true;}
+  if(/^(xyzzy|plugh)$/.test(c)){sayt("A hollow voice says: wrong castle.");return "free";}
+  if(/^(hello|hi|hey)$/.test(c)){sayt("Your voice echoes through the empty halls. Nobody friendly answers.");return "free";}
+
+  sayt(pick(["I don't understand that. Type HELP for a list of commands.","The castle does not understand you. Try something like LOOK, TAKE TORCH or GO NORTH.","That doesn't make sense here. Type HELP if you're stuck."]));
+  return "free";
+}
+
+/* ---------------- WORLDS: STANDARD AND XL ---------------- */
+const STD={ROOMS:{...ROOMS},ITEMS:{...ITEMS},FOES:{...FOES},LAYOUT:{...LAYOUT},IPOS:{...IPOS},FHOME:{...FHOME},GUARDS:{...GUARDS}};
+const LIVE={ROOMS,ITEMS,FOES,LAYOUT,IPOS,FHOME,GUARDS};
+const ROOMPOS={};
+const STDPOS={courtyard:[0,0,0],great_hall:[0,-1,0],throne_room:[0,-2,0],kitchen:[1,-1,0],armory:[-1,-1,0],stables:[1,0,0],well:[-1,0,0],
+  gatehouse:[0,0,1],gallery:[0,-1,1],chapel:[0,-2,1],library:[1,-1,1],bedchamber:[-1,-1,1],tower:[0,-1,2],cellar:[1,-1,-1],dungeon:[2,-1,-1],cistern:[-1,0,-1]};
+const XL=()=>S&&S.mode==="xl";
+let TREASURE_TOTAL=75;
+const TT=()=>TREASURE_TOTAL;
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const iconOf=id=>{const it=ITEMS[id];return it?(it.emoji||EMOJI[it.kind||id]||"✦"):"✦";};
+const potionOf=id=>{const it=ITEMS[id];return it?POTION[it.kind||id]:null;};
+const foeIcon=f=>FOES[f].emoji||FEMOJI[f]||"👾";
+
+/* Monster types used in the XL wings */
+const MTYPES={
+  thornwolf:{name:"thorn wolf",w:["wolf","thorn wolf"],emoji:"🐺",hp:6,weak:"bow",dmg:[1,4],
+    intro:"A THORN WOLF bursts from the hedges, its fur bristling with briars!",desc:"A lean grey wolf with thorns growing through its hide. It stays just out of reach, circling. Something that strikes from a distance would serve best.",
+    wrong:"The wolf twists away from your swing, quick as smoke. You need something that strikes from afar.",hit:"Your arrow flies true and the thorn wolf yelps!",death:"The thorn wolf limps into the hedges and is gone.",
+    atk:["The thorn wolf bites your leg!","Briars along its back rake your arm!"],miss:["The wolf snaps at the air beside you.","It lunges and misses."]},
+  shrieker:{name:"shrieking bloom",w:["bloom","shrieking bloom","flower","plant"],emoji:"🌺",hp:5,weak:"torch",dmg:[1,3],
+    intro:"A huge red flower uncurls and SHRIEKS at you, lashing out with whip-like vines!",desc:"A man-sized flower with a mouth full of thorns. Its leaves are dry as paper and curl away from heat.",
+    wrong:"You hack at the vines but they just grow back. The dry leaves look like they'd burn.",hit:"The burning torch sets its dry leaves ablaze! It screams!",death:"The shrieking bloom withers into a heap of ash.",
+    atk:["A vine lashes across your face!","Its scream rattles your skull!"],miss:["A vine whips past your ear.","It shrieks, but you cover your ears in time."]},
+  wyrm:{name:"Briar Wyrm",w:["wyrm","briar wyrm","serpent","dragon"],emoji:"🐉",hp:14,weak:"shears",dmg:[2,5],boss:true,
+    intro:"The ground heaves. The BRIAR WYRM, a great serpent made of living thorn and root, rises from the earth with a sound like snapping branches!",desc:"A serpent of woven bramble, thick as a tree trunk. Blades tangle in its coils. The gardeners must have had something for cutting through tough growth.",
+    wrong:"Your weapon tangles in its coils of thorn and is nearly wrenched from your hands.",hit:"SNIP! The great shears bite clean through a coil of thorns!",death:"The Briar Wyrm comes apart into a heap of dead branches. Something green glows among the roots.",
+    atk:["Thorny coils crush the air from your lungs!","The wyrm's thorned tail whips you!"],miss:["Roots erupt where you were standing a moment ago.","The wyrm strikes and buries its head in the dirt."]},
+  ghoul:{name:"ghoul",w:["ghoul","corpse","undead"],emoji:"🧟",hp:7,weak:"mace",dmg:[1,4],
+    intro:"A GHOUL crawls out of a burial niche, grey and grinning, and lurches toward you!",desc:"A grave-eater with long nails and dead white eyes. The monks who buried the dead here would have kept a blessed weapon against such things.",
+    wrong:"Your blow lands, but the ghoul just laughs. Only something blessed will hurt it.",hit:"The blessed mace strikes with a flash of pale light! The ghoul howls!",death:"The ghoul crumbles to grave dust.",
+    atk:["Ghoul claws rake your arm!","The ghoul bites your shoulder!"],miss:["Its claws scrape the wall beside you.","The ghoul stumbles over a skull."]},
+  bonerat:{name:"bone rat swarm",w:["rats","rat","swarm","bone rats","bone rat swarm"],emoji:"🐀",hp:5,weak:"hammer",dmg:[1,3],
+    intro:"A SWARM OF BONE RATS pours out of a cracked tomb, skeletal tails clicking on the stone!",desc:"Dozens of rat skeletons moving as one. Brittle little things. Something heavy would smash them flat.",
+    wrong:"You hit a few, but the swarm just flows around your blade. Something heavy and blunt would crush them.",hit:"WHAM! The hammer smashes a dozen rats to powder!",death:"The last of the bone rats rattle apart into dust.",
+    atk:["Tiny bone teeth nip at your ankles!","The swarm runs up your legs, biting!"],miss:["The swarm scatters around your feet.","A rat leaps at you and misses."]},
+  lich:{name:"Lich Abbot",w:["lich","abbot","lich abbot"],emoji:"☠️",hp:16,weak:"sunstone",dmg:[2,5],boss:true,
+    intro:"Candles flare green. The LICH ABBOT rises from his stone throne, robes rotting, a crown of bone on his skull. \"Another soul for my choir,\" he whispers.",desc:"An ancient abbot who would not die. Darkness clings to him like a cloak. Pure light would burn him away.",
+    wrong:"Your weapon is swallowed by the shadows around him.",hit:"You raise the sunstone and it blazes with golden light! The Lich Abbot screams and smokes!",death:"The Lich Abbot crumbles into ash and old cloth. A bone-white sigil clatters to the floor.",
+    atk:["Green fire leaps from his fingers!","His cold hand grips your heart!"],miss:["A bolt of green fire scorches the wall.","His spell fizzles in the damp air."]},
+  harpy:{name:"harpy",w:["harpy","bird"],emoji:"🦅",hp:6,weak:"spear",dmg:[1,4],
+    intro:"With a scream, a HARPY swoops down from the battlements, talons outstretched!",desc:"Half woman, half vulture, all bad temper. It stays above you, diving in fast. A weapon with long reach would keep it off you.",
+    wrong:"It flaps up out of reach, cackling. You need something with a longer reach.",hit:"You thrust the long spear and catch the harpy mid-dive!",death:"The harpy tumbles over the wall, shrieking, and is gone.",
+    atk:["Talons rake your shoulders!","The harpy buffets you with filthy wings!"],miss:["It dives and misses by a hair.","The harpy screeches and veers away."]},
+  sentinel:{name:"iron sentinel",w:["sentinel","iron sentinel","armor","guard"],emoji:"🦾",hp:8,weak:"axe",dmg:[2,4],
+    intro:"An empty suit of IRON ARMOR creaks to life and marches toward you, sword raised!",desc:"Plate armor with nothing inside, held together by old magic. Only a heavy chopping blow would split those plates.",
+    wrong:"Your weapon clangs off the iron plates.",hit:"The war axe splits an iron plate wide open!",death:"The iron sentinel collapses into a clattering heap of armor.",
+    atk:["The sentinel's sword slashes you!","An iron gauntlet slams into your ribs!"],miss:["Its sword strikes sparks from the stones.","The sentinel swings slowly and misses."]},
+  drake:{name:"Storm Drake",w:["drake","storm drake","dragon"],emoji:"🐲",hp:16,weak:"horn",dmg:[2,6],boss:true,
+    intro:"Lightning cracks the sky. The STORM DRAKE lands on the battlements with a crash, scales crackling with blue sparks!",desc:"A sky-dragon wrapped in storm clouds. No blade could reach through that lightning. Old tales say drakes go mad at the sound of a dragon-horn.",
+    wrong:"Lightning crackles along your weapon and throws you back.",hit:"You sound the dragon horn! The deep note shakes the stones, and the drake reels, clawing at its ears!",death:"The Storm Drake flees into the clouds with a last thunderclap. On the stones where it stood lies a crackling sigil.",
+    atk:["A bolt of lightning strikes you!","The drake's tail sweeps you across the stones!"],miss:["Lightning strikes the stones beside you.","The drake's jaws snap shut on air."]},
+  drowned:{name:"drowned knight",w:["knight","drowned knight","drowned"],emoji:"👤",hp:7,weak:"dagger",dmg:[1,4],
+    intro:"Water pours from the visor of a DROWNED KNIGHT as it rises from the flood!",desc:"A knight who drowned in these halls long ago and will not rest. Like all the restless dead, it fears silver.",
+    wrong:"Your weapon passes through its rotten armor and the water inside.",hit:"The silver dagger hisses as it bites the drowned knight!",death:"The drowned knight sinks into the black water and does not rise.",
+    atk:["Its waterlogged sword cuts you!","A cold wet gauntlet grips your throat!"],miss:["It swings and splashes into the water.","The knight stumbles in the flood."]},
+  eel:{name:"bog eel",w:["eel","bog eel"],emoji:"🐍",hp:6,weak:"trident",dmg:[1,4],
+    intro:"A huge BOG EEL surges out of the water, jaws gaping!",desc:"As long as a horse and slippery as soap. Swords slide right off it. You'd want something for spearing fish.",
+    wrong:"Your weapon slides off its slimy hide.",hit:"The trident pins the bog eel! It thrashes wildly!",death:"The bog eel slithers away into the deep, wounded and beaten.",
+    atk:["The eel bites deep!","It wraps around your legs and squeezes!"],miss:["The eel strikes and misses, splashing.","It vanishes under the water."]},
+  mire:{name:"Mire Queen",w:["queen","mire queen","squid","monster"],emoji:"🦑",hp:16,weak:"lantern",dmg:[2,6],boss:true,
+    intro:"The black water churns. The MIRE QUEEN rises, a vast squid-thing crowned with drowned gold, her tentacles filling the hall!",desc:"A creature of the deep dark that has never seen daylight. Her huge eyes flinch from even a glimmer of light. A light brighter than any torch might destroy her.",
+    wrong:"A tentacle bats your weapon away.",hit:"You open the lantern of dawn! Golden light floods the hall and the Mire Queen shrieks, her skin smoking!",death:"The Mire Queen sinks into the depths in a cloud of black ink. Something glimmers where she was: a sigil of sea-glass.",
+    atk:["A tentacle crushes you against a pillar!","Her beak tears at you!"],miss:["A tentacle slaps the water beside you.","She lunges and catches only stone."]}
+};
+
+const WINGDEFS=[
+  {id:"g",name:"Overgrown Gardens",from:"stables",dir:"e",w:7,h:5,dark:false,floor:["#33452b","#3a4d30"],style:"garden",
+    entryText:" A gap in the east wall opens onto the overgrown gardens.",
+    lock:null,
+    a:["Rose","Ivy","Thorn","Willow","Moss","Bramble","Lily","Yew","Hemlock","Nettle","Foxglove","Briar","Laurel","Clover"],
+    b:["Walk","Court","Bower","Terrace","Arbor","Path","Glade","Garden","Grotto","Lawn","Orchard","Maze"],
+    descs:["Wild hedges, untrimmed for a hundred years, wall in this corner of the garden.","Gravel paths wind between flowerbeds gone to riot.","Crooked fruit trees lean over a cracked stone path.","Tall hedges press close on every side. It's easy to lose your way here.","Moonlight silvers the dew on a tangle of roses and weeds.","A stone bench sits beneath an arch of climbing ivy."],
+    decor:["Somewhere a nightingale sings.","Weeds have swallowed a toppled statue.","The air smells of rot and roses.","Something rustles in the hedges.","Fireflies drift among the leaves.","A broken birdbath lies on its side."],
+    mobs:{thornwolf:5,shrieker:4},boss:"wyrm",early:{id:"bow",name:"hunting bow",w:["bow","hunting bow","arrows"],emoji:"🏹",weapon:true,desc:"A hunter's bow with a quiver of arrows. It strikes from a distance."},
+    key:{id:"gkey",name:"gardener's key",w:["gardener's key","gardeners key","green key"],emoji:"🗝️",key:true,desc:"A green-tarnished key on a loop of twine."},
+    doorName:"a gate of iron vines",
+    special:{id:"shears",name:"great shears",w:["shears","great shears","clippers"],emoji:"✂️",weapon:true,desc:"Enormous gardener's shears, sharp enough to cut through a tree root."},
+    tool:{id:"crowbar",name:"crowbar",w:["crowbar","bar","pry bar"],emoji:"🪛",key:true,desc:"A heavy iron crowbar. Good for prying open anything rusted shut."},
+    sigil:{id:"sig_g",name:"Thorn Sigil",w:["thorn sigil","sigil","green sigil"],emoji:"🌿",sigil:true,desc:"A disc of green stone carved with thorns. One of the four seals of the gate."},
+    treasures:[["apple","golden apple",["apple","golden apple"],"🍎",15],["bell","silver bell",["bell","silver bell"],"🔔",15],["gem","sundial emerald",["emerald","sundial emerald","gem"],"💎",20],["frog","jade frog",["frog","jade frog"],"🐸",25]]},
+  {id:"c",name:"Catacombs",from:"dungeon",dir:"e",w:7,h:5,dark:true,floor:["#26262b","#2c2c31"],style:"crypt",
+    entryText:" A rusted iron grate in the east wall leads into darkness.",
+    lock:{key:"crowbar",flag:"lock_c",msg:"A rusted iron grate blocks the passage east. It might be pried open with something strong.",open:"You jam the crowbar into the grate and heave. With a scream of rust, it swings open."},
+    a:["Ossuary","Bone","Saint's","Silent","Weeping","Abbot's","Hollow","Candle","Ash","Pilgrim's","Shroud","Choir"],
+    b:["Vault","Crypt","Gallery","Niche","Passage","Chapel","Tomb","Hall","Stair","Cloister","Chamber","Well"],
+    descs:["Skulls are stacked to the ceiling in neat rows.","Burial niches line the walls, each holding a shrouded shape.","Old candles have melted into mounds on the floor.","A low vault, its ceiling painted with fading saints.","Bones are set into the walls in strange patterns.","Dust lies thick, broken only by small clawed tracks."],
+    decor:["Water drips somewhere in the dark.","You hear faint chanting, then silence.","The air is cold and smells of old stone.","A cracked bell hangs from the ceiling.","Names are carved into every stone.","Something skitters out of the torchlight."],
+    mobs:{ghoul:5,bonerat:4},boss:"lich",early:{id:"mace",name:"blessed mace",w:["mace","blessed mace"],emoji:"⚒️",weapon:true,desc:"A monk's mace blessed with holy oil. It glows faintly."},
+    key:{id:"ckey",name:"bone key",w:["bone key","bone"],emoji:"🦴",key:true,desc:"A key carved from a single long bone."},
+    doorName:"a door of black iron",
+    special:{id:"sunstone",name:"sunstone",w:["sunstone","stone of sun","sun stone"],emoji:"☀️",weapon:true,desc:"A gem that holds trapped sunlight. Raised high, it blazes like noon."},
+    tool:{id:"grapple",name:"grappling hook",w:["grappling hook","hook","grapple"],emoji:"🪝",key:true,desc:"An iron hook on a long coil of rope. You could swing across a gap with it."},
+    sigil:{id:"sig_c",name:"Bone Sigil",w:["bone sigil","sigil","white sigil"],emoji:"🦴",sigil:true,desc:"A disc of white bone carved with a skull. One of the four seals of the gate."},
+    treasures:[["reliquary","golden reliquary",["reliquary","golden reliquary"],"📿",20],["bring","bishop's ring",["bishop's ring","bishops ring"],"💍",15],["acoins","abbey coins",["abbey coins","coins"],"🪙",15],["scroll","illuminated scroll",["scroll","illuminated scroll"],"📜",25]]},
+  {id:"b",name:"Battlements",from:"tower",dir:"e",w:7,h:5,dark:false,floor:["#4a4e57","#52565f"],style:"walls",
+    entryText:" To the east, a fallen bridge once led across to the battlements.",
+    lock:{key:"grapple",flag:"lock_b",msg:"A gap yawns where the bridge to the eastern battlements fell. You'd need a way to swing across.",open:"You whirl the grappling hook and throw. It catches on the far parapet, and you swing across the gap!"},
+    a:["North","Storm","Raven","Watch","Banner","Gull","Iron","Thunder","Archer's","High","Bell","Wind"],
+    b:["Wall","Tower","Parapet","Walk","Bastion","Turret","Gate","Bridge","Post","Keep","Roof","Barbican"],
+    descs:["The wind howls along this stretch of wall.","Arrow slits look out over a dizzying drop.","A squat turret, its roof long gone.","Crumbling parapets line a narrow walkway.","Old banners snap and flutter in the wind.","Storm clouds churn close overhead."],
+    decor:["Lightning flickers on the horizon.","Gulls wheel and cry far below.","Rusted arrowheads crunch underfoot.","A broken ballista points at the sky.","Rain spatters the stones.","You can see the whole castle from here."],
+    mobs:{harpy:5,sentinel:4},boss:"drake",early:{id:"spear",name:"long spear",w:["spear","long spear","pike"],emoji:"⚔️",weapon:true,desc:"A guard's spear, twice as long as you are tall."},
+    key:{id:"bkey",name:"captain's key",w:["captain's key","captains key","silver key"],emoji:"🔑",key:true,desc:"A silver key stamped with a raven."},
+    doorName:"a heavy oak door",
+    special:{id:"horn",name:"dragon horn",w:["horn","dragon horn"],emoji:"📯",weapon:true,desc:"A great curling horn. Blown hard, it makes a deep note that dragons cannot bear."},
+    tool:{id:"helm",name:"diving helm",w:["diving helm","helm","helmet"],emoji:"🤿",key:true,desc:"A brass helmet with a long breathing tube and a bladder of air. You could breathe underwater with it."},
+    sigil:{id:"sig_b",name:"Storm Sigil",w:["storm sigil","sigil","blue sigil"],emoji:"⚡",sigil:true,desc:"A disc of blue crystal crackling with tiny sparks. One of the four seals of the gate."},
+    treasures:[["egg","drake egg",["egg","drake egg"],"🥚",30],["spyglass","brass spyglass",["spyglass","telescope"],"🔭",15],["banner","banner of kings",["banner","banner of kings"],"🚩",20],["chart","star chart",["chart","star chart","map"],"🗺️",15]]},
+  {id:"s",name:"Sunken Crypt",from:"cistern",dir:"w",w:7,h:5,dark:true,floor:["#1f2d33","#243339"],style:"flood",
+    entryText:" To the west, a flooded passage disappears under the water.",
+    lock:{key:"helm",flag:"lock_s",msg:"The passage west is flooded to the ceiling. You'd drown without a way to breathe underwater.",open:"You buckle on the diving helm and wade into the flooded passage. Air hisses in the tube as you walk along the bottom and come up on the other side."},
+    a:["Drowned","Coral","Sunken","Black","Pearl","Tide","Salt","Mire","Kelp","Abyssal","Silent","Siren's"],
+    b:["Hall","Crypt","Pool","Grotto","Vault","Shrine","Cavern","Chapel","Cistern","Steps","Gallery","Tomb"],
+    descs:["Black water laps at your knees.","Pillars crusted with shells rise from the flood.","A drowned chapel, its pews floating.","The walls glisten with slime and pale coral.","Strange pale fish dart away from your light.","Stone coffins stick up out of the water like islands."],
+    decor:["Bubbles rise from somewhere deep.","The water is so cold it burns.","Seaweed tangles around your ankles.","You hear something large move under the water.","Drowned bells toll faintly.","The air tastes of salt."],
+    mobs:{drowned:5,eel:4},boss:"mire",early:{id:"trident",name:"trident",w:["trident","fork"],emoji:"🔱",weapon:true,desc:"A three-pronged fishing spear."},
+    key:{id:"skey",name:"coral key",w:["coral key","coral","pink key"],emoji:"🗝️",key:true,desc:"A key grown from pink coral."},
+    doorName:"a door sealed with barnacles",
+    special:{id:"lantern",name:"lantern of dawn",w:["lantern","lantern of dawn"],emoji:"🏮",weapon:true,desc:"A golden lantern that glows with the light of a summer sunrise."},
+    tool:null,
+    sigil:{id:"sig_s",name:"Tide Sigil",w:["tide sigil","sigil","glass sigil"],emoji:"🌊",sigil:true,desc:"A disc of green sea-glass that sloshes with water inside. One of the four seals of the gate."},
+    treasures:[["pearl","black pearl",["pearl","black pearl"],"🦪",25],["sapphire","drowned sapphire",["sapphire","drowned sapphire"],"💎",20],["idol","coral idol",["idol","coral idol"],"🪸",20],["mirror","sea-silver mirror",["mirror","sea-silver mirror"],"🪞",15]]}
+];
+const DV={n:[0,-1],s:[0,1],e:[1,0],w:[-1,0]};
+
+function extendDesc(id,extra){const r=ROOMS[id];const old=r.desc;ROOMS[id]={...r,desc:s=>(typeof old==="function"?old(s):old)+extra};}
+function buildXL(seed){
+  const rnd2=mulberry(seed);
+  const pickR=a=>a[Math.floor(rnd2()*a.length)];
+  const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd2()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+  // gatehouse sockets + fountain lore
+  ROOMS.courtyard={...ROOMS.courtyard,scenery:ROOMS.courtyard.scenery.map(sc=>sc.w.includes("fountain")?{...sc,t:"The fountain is bone dry. Carved into its rim: FOUR SEALS BIND THE GATE. THORN IN THE GARDENS, BONE BENEATH THE GAOL, STORM UPON THE WALLS, TIDE IN THE DROWNED DEEP. AND THE WARDEN KEEPS THE IRON KEY CLOSE TO HER BED."}:sc)};
+  extendDesc("gatehouse"," Four round sockets are set into the winch's frame, each wrapped in a glowing warding chain.");
+  ROOMS.gatehouse={...ROOMS.gatehouse,scenery:[...ROOMS.gatehouse.scenery,{w:["sockets","socket","chains","warding chain","seals"],t:s=>{const n=WINGDEFS.filter(wd=>s.loc[wd.sigil.id]==="socket").length;return "Four round sockets, carved with a thorn, a skull, a lightning bolt and a wave. "+(n===4?"All four hold their sigils, and the warding chains have fallen away.":n+" of the 4 sockets hold a sigil. While any socket is empty, glowing chains lock the winch.");}}]};
+  for(const wd of WINGDEFS){
+    const fp=STDPOS[wd.from],dv=DV[wd.dir];
+    const ex=fp[0]+dv[0],ey=fp[1]+dv[1],z=fp[2];
+    // rectangle of cells
+    const cells=[];
+    for(let i=0;i<wd.w;i++)for(let j=0;j<wd.h;j++){
+      const x=wd.dir==="e"?ex+i:ex-i;const y=ey-Math.floor(wd.h/2)+j;
+      cells.push([x,y]);
+    }
+    const key=(x,y)=>x+","+y;
+    const alive=new Set(cells.map(c=>key(...c)));
+    // knock out some cells for an irregular shape
+    shuffle(cells.slice()).slice(0,4).forEach(c=>{if(!(c[0]===ex&&c[1]===ey))alive.delete(key(...c));});
+    // spanning tree from entry
+    const parent={},depth={},children={};const start=key(ex,ey);parent[start]=null;depth[start]=0;
+    const stack=[start];const order=[start];
+    while(stack.length){
+      const cur=stack[stack.length-1];const [cx,cy]=cur.split(",").map(Number);
+      const nb=shuffle(Object.keys(DV).map(d=>[d,key(cx+DV[d][0],cy+DV[d][1])]).filter(([d,k])=>alive.has(k)&&!(k in parent)));
+      if(!nb.length){stack.pop();continue;}
+      const [d,k]=nb[0];parent[k]=cur;depth[k]=depth[cur]+1;(children[cur]=children[cur]||[]).push(k);stack.push(k);order.push(k);
+    }
+    const cellsIn=order;
+    const idOf={};cellsIn.forEach((k,i)=>idOf[k]=wd.id+"_"+i);
+    // boss = deepest
+    let boss=cellsIn[0];cellsIn.forEach(k=>{if(depth[k]>depth[boss])boss=k;});
+    // path to boss, lock edge at about half depth
+    const path=[];let p=boss;while(p){path.unshift(p);p=parent[p];}
+    const lockChild=path[Math.max(2,Math.floor(path.length/2))]||path[path.length-1];
+    const post=new Set();const mark=k=>{post.add(k);(children[k]||[]).forEach(mark);};mark(lockChild);
+    // exits from tree + some extra loops inside the same region
+    const ex2={};cellsIn.forEach(k=>ex2[k]={});
+    const dirTo=(a,b)=>{const [ax,ay]=a.split(",").map(Number),[bx,by]=b.split(",").map(Number);return Object.keys(DV).find(d=>ax+DV[d][0]===bx&&ay+DV[d][1]===by);};
+    cellsIn.forEach(k=>{if(parent[k]){const d=dirTo(parent[k],k);ex2[parent[k]][d]=k;ex2[k][OPP[d]]=parent[k];}});
+    cellsIn.forEach(k=>{const [cx,cy]=k.split(",").map(Number);for(const d of ["e","s"]){const k2=key(cx+DV[d][0],cy+DV[d][1]);
+      if(ex2[k2]&&!ex2[k][d]&&post.has(k)===post.has(k2)&&rnd2()<0.22){ex2[k][d]=k2;ex2[k2][OPP[d]]=k;}}});
+    // names
+    const used=new Set();
+    const nameFor=()=>{for(let t=0;t<60;t++){const n=(pickR(wd.a)+" "+pickR(wd.b));if(!used.has(n)){used.add(n);return n;}}return wd.name+" "+used.size;};
+    cellsIn.forEach(k=>{
+      const id=idOf[k];const [cx,cy]=k.split(",").map(Number);
+      const exits={};for(const d in ex2[k])exits[d]=idOf[ex2[k][d]];
+      let name=nameFor(),desc=pickR(wd.descs)+" "+pickR(wd.decor);
+      if(k===start){exits[OPP[wd.dir]]=wd.from;}
+      if(k===boss)name=({g:"Heart of the Maze",c:"Abbot's Throne",b:"Thunder Spire",s:"Throne of the Deep"})[wd.id];
+      ROOMS[id]={name,desc,exits,dark:wd.dark,wing:wd.id,scenery:[]};
+      ROOMPOS[id]=[cx,cy,z];
+      LAYOUT[id]=genLayout(wd.style,rnd2);
+    });
+    // entrance from core room
+    const fromR=ROOMS[wd.from];ROOMS[wd.from]={...fromR,exits:{...fromR.exits,[wd.dir]:idOf[start]}};
+    extendDesc(wd.from,wd.entryText);
+    ROOMS[idOf[start]].desc=({g:"You step out into what was once a grand garden. Now it is a wilderness of hedge and thorn, silver under the moon.",c:"Steps lead down into the catacombs, where the monks of Blackspire buried their dead. The air is thick with dust.",b:"You land on the eastern battlements. The wind tears at you, and the whole world spreads out below.",s:"You come up out of the water in a drowned crypt. Your light glitters on the black flood."})[wd.id]+" "+pickR(wd.decor);
+    if(wd.lock){
+      ROOMS[wd.from].locks={...(ROOMS[wd.from].locks||{}),[wd.dir]:{...wd.lock}};
+    }
+    // locked door inside the wing
+    const pk=parent[lockChild],ld=dirTo(pk,lockChild);
+    const flag="door_"+wd.id;
+    const dmsg="The way "+DIRNAME[ld]+" is barred by "+wd.doorName+". It needs the "+wd.key.name+".";
+    const dopen="The "+wd.key.name+" turns in the lock, and "+wd.doorName.replace(/^a /,"the ")+" swings open.";
+    ROOMS[idOf[pk]].locks={...(ROOMS[idOf[pk]].locks||{}),[ld]:{key:wd.key.id,flag,msg:dmsg,open:dopen}};
+    ROOMS[idOf[lockChild]].locks={...(ROOMS[idOf[lockChild]].locks||{}),[OPP[ld]]:{key:wd.key.id,flag,msg:"The door is locked from this side too.",open:dopen}};
+    ROOMS[idOf[pk]].desc+=" "+wd.doorName.charAt(0).toUpperCase()+wd.doorName.slice(1)+" stands in the "+DIRNAME[ld]+" wall.";
+    ROOMS[idOf[boss]].desc=({g:"The center of the garden maze. Roots and thorns have torn up the earth into a great pit.",c:"A vaulted chapel of bones. A stone throne stands at the far end, surrounded by green candles that never go out.",b:"The highest tower on the walls, open to the storm. Scorched stones and huge claw marks are everywhere.",s:"A vast drowned hall. Gold glints far down in the black water, and something enormous breathes in the dark."})[wd.id];
+    // place things
+    const pre=cellsIn.filter(k=>!post.has(k)&&k!==start);
+    const postL=cellsIn.filter(k=>post.has(k)&&k!==boss);
+    const slots={};const freeSlot=(id)=>{const L=LAYOUT[id];L._slots=L._slots||shuffle(slotList(L));return L._slots.pop()||[10,5];};
+    const put=(it,k,extra)=>{ITEMS[it.id]={name:it.name,w:it.w,emoji:it.emoji,desc:it.desc,start:idOf[k],weapon:!!it.weapon,key:!!it.key,sigil:!!it.sigil,treasure:it.treasure||0,kind:it.kind,potion:!!it.potion,...(extra||{})};IPOS[it.id]=freeSlot(idOf[k]);};
+    const preShallow=pre.filter(k=>depth[k]<=3);
+    put(wd.early,pickR(preShallow.length?preShallow:pre));
+    const preDeep=pre.slice().sort((a,b)=>depth[b]-depth[a]);
+    put(wd.key,preDeep[Math.floor(rnd2()*Math.min(3,preDeep.length))]);
+    if(wd.tool)put(wd.tool,pickR(pre));
+    put(wd.special,postL.length?pickR(postL):pre[0]);
+    ITEMS[wd.sigil.id]={name:wd.sigil.name,w:wd.sigil.w,emoji:wd.sigil.emoji,desc:wd.sigil.desc,start:null,sigil:true};
+    const tcells=shuffle(cellsIn.filter(k=>k!==start));
+    wd.treasures.forEach((t,i)=>put({id:wd.id+"_t_"+t[0],name:t[1],w:t[2],emoji:t[3],treasure:t[4],desc:"A treasure of the "+wd.name+". (Treasure)"},tcells[i%tcells.length]));
+    for(let i=0;i<3;i++)put({id:wd.id+"_red"+i,name:"red potion",w:["red potion","red"],kind:"redpotion",potion:true,desc:ITEMS.redpotion.desc},pickR(cellsIn));
+    put({id:wd.id+"_green",name:"green potion",w:["green potion","green"],kind:"greenpotion",potion:true,desc:ITEMS.greenpotion.desc},pickR(cellsIn));
+    put({id:wd.id+"_blue",name:"blue potion",w:["blue potion","blue"],kind:"bluepotion",potion:true,desc:ITEMS.bluepotion.desc},pickR(postL.length?postL:pre));
+    // monsters
+    const mobRooms=shuffle(cellsIn.filter(k=>k!==start&&k!==boss&&depth[k]>=2));
+    let mi=0;
+    for(const t in wd.mobs)for(let n=0;n<wd.mobs[t];n++){
+      const k=mobRooms[mi++];if(!k)break;
+      const fid=wd.id+"_"+t+n;FOES[fid]={...MTYPES[t],room:idOf[k]};FHOME[fid]=[rnd2()<.5?10:26,6];
+      Object.keys(ITEMS).forEach(iid=>{if(ITEMS[iid].start===idOf[k]&&ITEMS[iid].treasure)GUARDS[iid]=fid;});
+    }
+    const bid=wd.id+"_boss";FOES[bid]={...MTYPES[wd.boss],room:idOf[boss],drops:wd.sigil.id};FHOME[bid]=[18,5];
+    wd.bossRoom=idOf[boss];wd.lockRoom=idOf[pk];wd.entry=idOf[start];
+  }
+}
+function slotList(L){
+  const g={};(L.art||[]).forEach(a=>{const [x,y,str]=a;[...str].forEach((ch,i)=>{g[(x+i)+","+y]=1;});});
+  const out=[];
+  for(let x=5;x<=32;x+=3){for(const y of [5,7]){if(!g[x+","+y]&&x!==18&&x!==19)out.push([x,y]);}}
+  return out;
+}
+function genLayout(style,r){
+  const art=[];
+  const quads=[[3,2],[22,2],[3,8],[22,8]];
+  const S2={
+    garden:[[["♣♣♣♣♣","g"],["♣♣♣♣♣","g"]],[["✿✿✿","r",0],["✿✿✿","y",0]],[["◘","c"]],[["♣ ♣ ♣","g"],[" ♣ ♣ ","g"]],[["Ä","w"]]],
+    crypt:[[["▣ ▣ ▣","w"]],[["█  █","gr"],["█  █","gr"]],[["%","w",0],[" % ","w",0]],[["▣▣","w"],["▣▣","w"]],[["┬┬┬","w"]]],
+    walls:[[["■ ■","br"],["■■","br"]],[["O O","br"]],[["╬","br"]],[["▲▲▲","dg"]],[["#","dg",0],["##","dg",0]]],
+    flood:[[["≈≈≈≈≈","b"],["≈≈≈≈≈","b"],["≈≈≈","b"]],[["█","gr"],["█","gr"]],[["▣▣","w"]],[["≈≈≈","b"],["≈≈≈≈","b"]],[["%","w",0]]]
+  }[style];
+  quads.forEach(([qx,qy])=>{
+    if(r()<0.25)return;
+    const blob=S2[Math.floor(r()*S2.length)];
+    const ox=qx+Math.floor(r()*(13-6)),oy=qy+Math.floor(r()*Math.max(1,3-blob.length+1));
+    blob.forEach((row,i)=>{if(oy+i<=4||(oy+i>=8&&oy+i<=10))art.push([ox,oy+i,row[0],row[1],row[2]]);});
+  });
+  return {art};
+}
+/* ---------- random castle layouts ---------- */
+const LAIRS=["cellar","dungeon","throne_room","chapel","tower"];
+const LAIRHOME={cellar:[36,6],dungeon:[24,7],throne_room:[18,5],chapel:[18,4],tower:[18,6]};
+const NEUTRAL={
+  spider:{intro:"A GIANT SPIDER, big as a hay cart, drops from the ceiling on a rope of silk! Its eight eyes glitter.",death:"The spider curls up, smouldering, and scuttles into a crack in the wall, never to return."},
+  skeleton:{intro:"A SKELETON KNIGHT in rusted mail rises from the shadows with its sword raised!",death:"The skeleton knight bursts into a shower of bones and rusted rings. It does not rise again."},
+  ogre:{intro:"A huge OGRE heaves itself up from a heap of gnawed bones and grins at you!",death:"The ogre topples like a felled oak and the whole room shakes.",desc:"Ten feet of warty muscle under hide as thick as a saddle."},
+  wraith:{intro:"The air turns icy. A GREY LADY, a weeping ghost in a tattered gown, drifts toward you!",death:"The Grey Lady sighs softly and fades away. The air feels warm again.",desc:"A pale, translucent woman in a grey gown. You can see the wall through her. Ordinary weapons would pass straight through."},
+  gargoyle:{intro:"With a grinding of stone, a GARGOYLE unfolds its wings and leaps at you!",death:"The gargoyle cracks from horns to talons and crumbles into a heap of gravel."}
+};
+const LAIRLINE={cellar:[" It blocks the low passage to the east."," The eastern passage is clear."],dungeon:[" It stands between you and the cells.",""],
+  throne_room:[" An iron crank handle hangs from its belt.", " An iron crank clatters to the floor."],chapel:[" It hovers in front of the altar.",""],tower:[" It guards the pedestal.",""]};
+const MOVABLE=["torch","tinderbox","hammer","rope","axe","shield","dagger","cleaver","bread","redpotion","greenpotion","bluepotion","coins","goblet","crown","book"];
+const CORE_ROOMS=["courtyard","stables","well","great_hall","kitchen","cellar","dungeon","armory","throne_room","gallery","chapel","library","bedchamber","tower","cistern","gatehouse"];
+const lairFoe=room=>Object.keys(STD.FOES).find(f=>FOES[f]&&FOES[f].room===room);
+/* Can every item be reached and the gate opened, starting with nothing? h = items held, b = monsters beaten */
+function coreModel(h,b,puzzle){
+  const light=()=>h.has("torch")&&h.has("tinderbox");
+  const acc=r=>{
+    if(r==="cellar")return light();
+    if(r==="dungeon")return light()&&b.has(lairFoe("cellar"));
+    if(r==="armory")return h.has("brasskey");
+    if(r==="cistern")return light()&&h.has("rope");
+    if(r==="gatehouse")return h.has("ironkey");
+    return !!ROOMS[r];
+  };
+  const canBeat=f=>{const F=FOES[f];if(!acc(F.room))return false;const w=F.weak;if(!h.has(w))return false;
+    if(w==="torch"&&!light())return false;
+    if(w==="dagger"&&puzzle&&!(h.has("salt")))return false;return true;};
+  const obtain=id=>{const L=ITEMS[id].start;
+    if(id==="crank")return b.has(lairFoe("throne_room"));
+    if(L==="CHEST")return h.has("smallkey")&&acc("bedchamber");
+    if(!L||!ROOMS[L])return false;
+    if(!acc(L))return false;
+    const g=GUARDS[id];if(g&&FOES[g]&&!b.has(g))return false;
+    if(id==="brasskey"&&L==="dungeon"&&!b.has(lairFoe("dungeon")))return false;
+    return true;};
+  return {acc,canBeat,obtain,light};
+}
+function coreSolvable(puzzle){
+  const h=new Set(),b=new Set();
+  const core=Object.keys(STD.ITEMS).filter(id=>ITEMS[id].start!==null||id==="crank");
+  let changed=true;
+  while(changed){changed=false;const m=coreModel(h,b,puzzle);
+    for(const id of core){if(!h.has(id)&&(puzzle||(id!=="salt"&&id!=="oil"))&&m.obtain(id)){h.add(id);changed=true;}}
+    for(const f of Object.keys(STD.FOES)){if(!b.has(f)&&m.canBeat(f)){b.add(f);changed=true;}}
+  }
+  const need=["crank","ironkey","torch","tinderbox"].concat(puzzle?["oil"]:[]);
+  const allTreasure=Object.keys(STD.ITEMS).filter(id=>ITEMS[id].treasure).every(id=>h.has(id));
+  return need.every(id=>h.has(id))&&allTreasure&&Object.keys(STD.FOES).every(f=>b.has(f));
+}
+function reachableTiles(room){
+  const g=featureGrid(room),L=LAYOUT[room]||{},ex=ROOMS[room].exits;
+  const solid=(x,y)=>x<1||y<1||x>W-2||y>H-2||(g[x+","+y]&&g[x+","+y].solid);
+  const starts=[];for(const d in ex){if(DOORIN[d])starts.push(DOORIN[d]);}
+  [L.up,L.down].forEach(st=>{if(st)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]])if(!solid(st[0]+dx,st[1]+dy))starts.push([st[0]+dx,st[1]+dy]);});
+  if(!starts.length)starts.push([18,6]);
+  const seen=new Set(),q=[];starts.forEach(s=>{if(!solid(s[0],s[1])){seen.add(s+"");q.push(s);}});
+  while(q.length){const [x,y]=q.shift();for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx,ny=y+dy,k=nx+","+ny;if(seen.has(k)||solid(nx,ny))continue;seen.add(k);q.push([nx,ny]);}}
+  const bad=new Set([...starts.map(s=>s+""),L.up&&L.up+"",L.down&&L.down+""]);
+  Object.values(LAIRHOME).forEach(p=>bad.add(p+""));
+  return [...seen].filter(k=>!bad.has(k)).map(k=>k.split(",").map(Number));
+}
+function randomizeCore(rnd,puzzle){
+  const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+  const origStart={};MOVABLE.forEach(id=>origStart[id]=STD.ITEMS[id].start);
+  for(let tries=0;tries<400;tries++){
+    // monsters to lairs
+    const types=shuffle(Object.keys(STD.FOES).slice());
+    types.forEach((t,i)=>{const lair=LAIRS[i],base=STD.FOES[t],N=NEUTRAL[t];
+      FOES[t]={...base,...N,kind:t,room:lair,intro:N.intro+LAIRLINE[lair][0],death:N.death+LAIRLINE[lair][1],blocks:lair==="cellar"?["e"]:undefined};
+      FHOME[t]=LAIRHOME[lair].slice();});
+    // items to rooms
+    MOVABLE.forEach(id=>{const r=CORE_ROOMS[Math.floor(rnd()*CORE_ROOMS.length)];
+      ITEMS[id]={...STD.ITEMS[id],start:r,hidden:r===origStart[id]?!!STD.ITEMS[id].hidden:false};});
+    // guards follow the monster in the room
+    for(const k in GUARDS)delete GUARDS[k];
+    Object.keys(ITEMS).forEach(id=>{const it=ITEMS[id];if((it.treasure||id==="smallkey"||id==="holywater")&&LAIRS.includes(it.start))GUARDS[id]=lairFoe(it.start);});
+    if(coreSolvable(puzzle))break;
+    if(tries===399){for(const k of ["ITEMS","FOES","FHOME","GUARDS"]){const t=LIVE[k];for(const key in STD[k])t[key]=STD[k][key];}}
+  }
+  // the dungeon bones are guarded by whatever lives there; the cellar webs follow the cellar monster
+  const dg=lairFoe("dungeon");
+  ROOMS.dungeon={...ROOMS.dungeon,scenery:ROOMS.dungeon.scenery.map(sc=>sc.guard?{...sc,guard:dg}:sc)};
+  const cf=lairFoe("cellar");
+  ROOMS.cellar={...ROOMS.cellar,desc:s=>"Racks of dusty bottles line the walls, and great casks lie on their sides. Thick grey webs hang everywhere"+(s.foes[cf]>0?". Something has made its lair by the low passage in the east wall.":". A low passage leads east.")+" Steps lead up to the kitchen."};
+  const dagRoom=ITEMS.dagger.start;
+  ROOMS.gallery={...ROOMS.gallery,scenery:ROOMS.gallery.scenery.map(sc=>sc.w.includes("portraits")?{...sc,t:"The last portrait shows a woman holding a silver dagger over a grey, weeping shape. The plaque reads: WARDEN ISOLDE, WHO BANISHED THE GREY LADY. HER BLADE WAS LAST SEEN IN THE "+ROOMS[dagRoom].name.toUpperCase()+"."}:sc)};
+  // fresh spots inside each room
+  const used={};
+  Object.keys(STD.ITEMS).forEach(id=>{const r=ITEMS[id].start;if(!r||!ROOMS[r]||["ironkey","ring","crank"].includes(id))return;
+    if(!used[r])used[r]=shuffle(reachableTiles(r));const t=used[r].pop();if(t)IPOS[id]=t;});
+}
+const WHERE={cellar:" (it's dark down there, so bring a lit torch)",dungeon:" (past the wine cellar; bring a lit torch)",armory:" (behind the brass-studded door in the Great Hall)",cistern:" (down the old well; tie a rope to the hook and bring a lit torch)",gatehouse:" (above the courtyard gate; it needs the iron key)"};
+const HIDDENCLUE={tinderbox:"Look closely at the kitchen hearth.",hammer:"Search the hay in the stables.",dagger:"Climb down the well with a lit torch and examine the water.",brasskey:"Examine the old bones in the gaol.",bluepotion:"Search the library shelves."};
+function whereIs(id){
+  const L=S.loc[id];
+  if(S.hidden[id]&&HIDDENCLUE[id])return HIDDENCLUE[id];
+  if(L==="CHEST")return "The "+ITEMS[id].name+" is locked in the Warden's chest.";
+  if(!ROOMS[L])return "";
+  return "The "+ITEMS[id].name+" is in the "+ROOMS[L].name+(WHERE[L]||"")+".";
+}
+function coreHint(){
+  const used=id=>has(id)||(id==="rope"&&S.flags.ropeTied)||(id==="brasskey"&&S.flags.armoryDoor)||(id==="smallkey"&&S.flags.chestOpen)||(id==="ironkey"&&S.flags.ironDoor)||(id==="crank"&&S.flags.crankFitted)||(id==="holywater"&&!alive("gargoyle"));
+  const h=new Set(Object.keys(ITEMS).filter(used));
+  if(S.flags.torchLit){h.add("torch");h.add("tinderbox");}
+  const b=new Set(Object.keys(STD.FOES).filter(f=>!alive(f)));
+  const m=coreModel(h,b,PZ());
+  const avail=id=>!used(id)&&!(id==="tinderbox"&&S.flags.torchLit)&&S.loc[id]!=null&&m.obtain(id);
+  if(!S.flags.torchLit){
+    if(!has("torch")&&avail("torch"))return "Light will help in dark places. "+whereIs("torch");
+    if(!has("tinderbox")&&avail("tinderbox"))return "You'll need something to light your torch. "+whereIs("tinderbox");
+    if(has("torch")&&has("tinderbox"))return "Type LIGHT TORCH.";
+  }
+  for(const lair of LAIRS){
+    const f=lairFoe(lair);if(!f||!alive(f))continue;const F=FOES[f],wn=ITEMS[F.weak].name;
+    if(lair==="tower")continue;
+    if(m.canBeat(f)){
+      if(PZ()&&F.weak==="dagger"&&!S.flags.daggerShiny)return has("salt")?"Black silver won't hurt the "+F.name+". Scrub the dagger with the salt somewhere with water, like the well: POLISH DAGGER.":"Black silver won't hurt the "+F.name+". Something gritty in the kitchen could scour it. Look into the pots.";
+      return "The "+F.name+" in the "+ROOMS[lair].name+" can only be hurt by the "+wn+". Walk up to it and ATTACK.";
+    }
+    if(!h.has(F.weak)&&avail(F.weak))return "The "+F.name+" in the "+ROOMS[lair].name+" fears the "+wn+". "+whereIs(F.weak);
+  }
+  if(avail("brasskey"))return whereIs("brasskey");
+  if(has("brasskey")&&!S.flags.armoryDoor)return "The brass key opens the brass-studded door in the Great Hall. Type UNLOCK DOOR there.";
+  if(!S.flags.ropeTied){if(has("rope"))return "TIE ROPE at the old well, then climb down.";if(avail("rope"))return "A rope would get you down the old well. "+whereIs("rope");}
+  if(avail("crank"))return "Take the iron crank from the "+ROOMS[S.loc.crank]?.name+".";
+  for(const id of ["hammer","axe","dagger","holywater"]){if(avail(id)&&Object.keys(STD.FOES).some(f=>alive(f)&&FOES[f].weak===id))return whereIs(id);}
+  if(avail("smallkey"))return "Take the small key from the "+ROOMS[S.loc.smallkey].name+".";
+  if(PZ()&&S.flags.chestUnlocked&&!S.flags.chestOpen)return "Lie where the Warden lay. Examine the window, the wall and the door in her bedchamber, then SET DIALS TO the three things you see, in that order.";
+  if(has("smallkey")&&!S.flags.chestOpen)return "The small key opens the chest in the Warden's Bedchamber.";
+  if(avail("ironkey"))return "Take the iron key from the chest.";
+  if(has("ironkey")&&!S.flags.ironDoor)return "The iron key opens the door above the courtyard gate. Type UNLOCK DOOR in the courtyard.";
+  return null;
+}
+
+function loadWorld(mode,seed){
+  for(const k in LIVE){const tgt=LIVE[k];for(const key in tgt)delete tgt[key];Object.assign(tgt,STD[k]);}
+  for(const k in ROOMPOS)delete ROOMPOS[k];Object.assign(ROOMPOS,STDPOS);
+  if(seed!=null&&seed!==undefined)randomizeCore(mulberry(seed),true);
+  if(mode==="xl")buildXL(seed!=null?seed:20261111);
+  TREASURE_TOTAL=Object.values(ITEMS).reduce((a,it)=>a+(it.treasure||0),0);
+}
+function xlNext(){
+  if(!XL())return null;
+  for(const wd of WINGDEFS){
+    if(S.loc[wd.sigil.id]==="socket")continue;
+    const wn="the "+wd.name;
+    if(has(wd.sigil.id))continue;
+    if(wd.lock&&!S.flags[wd.lock.flag]){
+      const kn=ITEMS[wd.lock.key].name;
+      return has(wd.lock.key)?"Use the "+kn+" on the way into "+wn+": go "+DIRNAME[wd.dir]+" from the "+ROOMS[wd.from].name+".":"The way into "+wn+" ("+DIRNAME[wd.dir]+" from the "+ROOMS[wd.from].name+") is blocked. You'll need the "+kn+", which is hidden somewhere in another wing.";
+    }
+    if(!has(wd.early.id)&&S.loc[wd.early.id]!=="inv"&&!S.visited[wd.entry])return "Explore "+wn+" ("+DIRNAME[wd.dir]+" from the "+ROOMS[wd.from].name+"). Watch the map fill in as you go.";
+    if(!S.flags["door_"+wd.id]){
+      return has(wd.key.id)?"The "+wd.key.name+" opens "+wd.doorName+" in the "+ROOMS[wd.lockRoom].name+".":"Somewhere in "+wn+", "+wd.doorName+" blocks the way to its deepest rooms. Search "+wn+" for the "+wd.key.name+".";
+    }
+    if(alive(wd.id+"_boss")&&!has(wd.special.id))return "Beyond "+wd.doorName+" in "+wn+" lies the "+wd.special.name+". You'll need it.";
+    if(alive(wd.id+"_boss"))return "The "+MTYPES[wd.boss].name+" waits in the "+ROOMS[wd.bossRoom].name+", the deepest room of "+wn+". Only the "+wd.special.name+" can hurt it.";
+    return "Take the "+wd.sigil.name+" from the "+ROOMS[wd.bossRoom].name+".";
+  }
+  if(WINGDEFS.some(wd=>S.loc[wd.sigil.id]!=="socket"))return "Bring all four sigils to the gatehouse and PLACE SIGILS.";
+  return null;
+}
+function placeSigils(){
+  if(!XL()){sayt("You don't have anything like that.");return true;}
+  if(S.room!=="gatehouse"){sayt("The sigils belong in the sockets on the gatehouse winch.");return true;}
+  const mine=WINGDEFS.filter(wd=>has(wd.sigil.id));
+  if(!mine.length){const n=WINGDEFS.filter(wd=>S.loc[wd.sigil.id]==="socket").length;sayt(n===4?"All four sigils are already in place.":"You have no sigils to place. "+(4-n)+" sockets are still empty.");return true;}
+  mine.forEach(wd=>{S.loc[wd.sigil.id]="socket";say('<span class="t-good">You press the '+esc(wd.sigil.name)+" into its socket. It clicks into place, and one of the glowing chains falls away.</span>");});
+  const n=WINGDEFS.filter(wd=>S.loc[wd.sigil.id]==="socket").length;
+  say(n===4?'<span class="t-hi">The last warding chain shatters into sparks! The winch is free.</span>':'<span class="t-dim">'+n+" of 4 sockets filled.</span>");
+  return true;
+}
+/* ---------- minimap ---------- */
+const FLOORNAME={2:"Tower and walls",1:"Upper floor",0:"Ground floor","-1":"Below ground"};
+function renderMap(){
+  const cvm=document.getElementById("minimap");if(!cvm||!S)return;
+  const P=ROOMPOS[S.room];if(!P)return;
+  const z=P[2];
+  const known=new Set();
+  Object.keys(S.visited).forEach(id=>{if(!ROOMS[id])return;known.add(id);for(const d in ROOMS[id].exits){const t=ROOMS[id].exits[d];if(ROOMS[t])known.add(t);}});
+  known.add(S.room);
+  const ids=[...known].filter(id=>ROOMPOS[id]&&ROOMPOS[id][2]===z);
+  let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+  ids.forEach(id=>{const [x,y]=ROOMPOS[id];x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);});
+  const wpx=cvm.parentElement.clientWidth||240;
+  const cols=x1-x0+1,rows=y1-y0+1;
+  const cell=Math.max(10,Math.min(34,Math.floor((wpx-8)/cols),Math.floor(180/rows)));
+  const Wm=Math.min(wpx,cols*cell+8),Hm=rows*cell+8;
+  const dpr=Math.min(3,window.devicePixelRatio||1);
+  cvm.width=Wm*dpr;cvm.height=Hm*dpr;cvm.style.width=Wm+"px";cvm.style.height=Hm+"px";
+  const c=cvm.getContext("2d");c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,Wm,Hm);
+  const cxy=id=>{const [x,y]=ROOMPOS[id];return [4+(x-x0)*cell+cell/2,4+(y-y0)*cell+cell/2];};
+  c.lineWidth=Math.max(1.5,cell*.12);
+  ids.forEach(id=>{if(!S.visited[id]&&id!==S.room)return;const r=ROOMS[id];for(const d of ["n","s","e","w"]){const t=r.exits[d];if(!t||!ids.includes(t))continue;const lk=r.locks&&r.locks[d]&&!S.flags[r.locks[d].flag];
+    c.strokeStyle=lk?"#f0a43a":"#4a5068";c.setLineDash(lk?[3,3]:[]);const [ax,ay]=cxy(id),[bx,by]=cxy(t);c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();}});
+  c.setLineDash([]);
+  ids.forEach(id=>{const [X,Y]=cxy(id);const s=cell*.66;const vis=S.visited[id]||id===S.room;
+    c.fillStyle=id===S.room?"#f0a43a":vis?(ROOMS[id].dark?"#2a2e3d":"#3a4054"):"rgba(0,0,0,0)";
+    c.strokeStyle=id===S.room?"#ffd28a":vis?"#6b7185":"#3a4054";c.setLineDash(vis?[]:[2,2]);
+    c.beginPath();c.rect(X-s/2,Y-s/2,s,s);c.fill();c.stroke();c.setLineDash([]);
+    if(vis){const ex=ROOMS[id].exits;c.fillStyle=id===S.room?"#11131b":"#72c98e";c.font="bold "+Math.round(cell*.32)+"px sans-serif";c.textAlign="center";c.textBaseline="middle";
+      if(ex.u&&ex.d)c.fillText("⇅",X,Y+1);else if(ex.u)c.fillText("▲",X,Y+1);else if(ex.d)c.fillText("▼",X,Y+1);}
+    const f=Object.keys(FOES).find(k=>FOES[k].room===id&&alive(k)&&FOES[k].boss);if(f&&S.visited[id]){c.fillStyle="#e5584f";c.beginPath();c.arc(X+s/2,Y-s/2,Math.max(2,cell*.12),0,7);c.fill();}
+  });
+  const lbl=document.getElementById("maplabel");
+  if(lbl)lbl.textContent=(FLOORNAME[z]||"")+" · "+Object.keys(S.visited).filter(k=>ROOMS[k]).length+" of "+Object.keys(ROOMS).length+" rooms explored";
+}
+
+/* ---------------- BOOT ---------------- */
+function intro(){
+  say('<span class="t-room">BLACKSPIRE</span>');
+  if(XL()){sayt("This is the XL castle. Blackspire has grown four great wings: gardens, catacombs, battlements and a drowned crypt. Four magical seals now bind the gate, and you'll need them all.");}
+  if(S.seed!=null)say('<span class="t-dim">Every new game shuffles the castle. Monsters, weapons and treasure are somewhere different this time.</span>');
+  sayt("Hunted through the forest by wolves on a storm-black night, you ducked under the half-raised portcullis of an abandoned castle. The moment you were through, the gate crashed down behind you.");
+  sayt("The wolves are gone now. But so is the way out. Somewhere in Blackspire Castle there must be a way to raise that gate again.");
+  say('<span class="t-dim">You are the hooded figure on the map. Walk with the arrow keys or click where you want to go. Then type what you want to do, like LOOK, EXAMINE FOUNTAIN or TAKE TORCH. Type HELP for more, or HINT if you get stuck.</span>');
+  look(true);
+}
+const picker=document.getElementById("diffpick");
+function restart(){showPicker();}
+function showPicker(){
+  if(S&&S.mode&&typeof pickSize!=="undefined"){pickSize=S.mode;document.querySelectorAll("[data-size]").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.size===pickSize)));}
+  const o=latestSave(),cb=document.getElementById("contbtn");
+  const ok=o&&o.state&&!o.state.over&&o.state.room;
+  cb.hidden=!ok;document.getElementById("dor").hidden=!ok;
+  if(ok){const st=o.state,d=DIFF[st.diff||"normal"];document.getElementById("continfo").textContent=(st.mode==="xl"?"XL · ":"")+d.name+" · "+(o.roomName||(ROOMS[st.room]||{}).name||"the castle")+" · "+st.moves+(st.moves===1?" move":" moves")+" · saved "+ago(o.time);cb.onclick=e=>{e.stopPropagation();restoreFrom(o,"Welcome back! Picking up where you left off.");};}
+  picker.hidden=false;if(ok){cb.focus();return;}const b=picker.querySelector('[data-diff="'+((S&&S.diff)||"normal")+'"]');if(b)b.focus();}
+var pickSize="std";
+document.querySelectorAll("[data-size]").forEach(b=>b.addEventListener("click",e=>{e.stopPropagation();pickSize=b.dataset.size;document.querySelectorAll("[data-size]").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));}));
+function newGame(diff){picker.hidden=true;out.innerHTML="";const seed=(Math.random()*2147483647)|0;loadWorld(pickSize,seed);compassRoom=null;S=newState(diff,pickSize);S.seed=seed;lastSavedRoom=null;lastAuto=0;intro();say('<span class="t-dim">'+(XL()?"XL castle, ":"")+"difficulty: "+esc(D().name)+".</span>");status();if(window.matchMedia("(pointer:fine)").matches)input.focus();}
+picker.addEventListener("click",e=>{const b=e.target.closest("[data-diff]");if(b){e.stopPropagation();newGame(b.dataset.diff);}});
+
+const form=document.getElementById("prompt"),input=document.getElementById("cmd");
+const history=[];let hpos=0;
+form.addEventListener("submit",e=>{e.preventDefault();const v=input.value;input.value="";if(v.trim()){history.push(v);hpos=history.length;parse(v);}});
+const ARROWS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+document.addEventListener("keydown",e=>{
+  const m=ARROWS[e.key];
+  if(m&&(document.activeElement!==input||input.value==="")){e.preventDefault();stopWalk();step(m[0],m[1]);}
+});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(b&&!b.disabled){e.stopPropagation();stopWalk();parse(b.dataset.c);}});
+let held=null;
+const stopHold=()=>{if(held){clearInterval(held);held=null;}};
+document.querySelectorAll("#pad [data-m]").forEach(b=>{
+  const [dx,dy]=b.dataset.m.split(",").map(Number);
+  b.addEventListener("pointerdown",e=>{e.preventDefault();stopHold();stopWalk();step(dx,dy);held=setInterval(()=>step(dx,dy),150);});
+  ["pointerup","pointerleave","pointercancel"].forEach(t=>b.addEventListener(t,stopHold));
+});
+out.addEventListener("click",()=>{if(!window.getSelection().toString())input.focus();});
+
+function start(data){
+  resize();requestAnimationFrame(frame);
+  if(data&&data.state){loadWorld(data.state.mode,data.state.seed);S=data.state;out.innerHTML=data.log||"";out.scrollTop=out.scrollHeight;status();}
+  else{S=newState("normal");showPicker();status();}
+  if(window.matchMedia("(pointer:fine)").matches)input.focus();
+}
+window.claude?.hot?.snapshot?.(()=>({state:S,log:out.innerHTML}));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+window.__xl={ROOMS,ITEMS,FOES,IPOS,GUARDS,WINGDEFS,TT,loadWorld,coreModel,coreSolvable,STD,lairFoe,coreHint};window.__mk={parse,step,solidAt,isStair,gapDir,foeHere,get S(){return S;},set S(v){S=v;}};
+})();
+</script>
