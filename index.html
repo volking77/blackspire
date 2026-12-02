@@ -102,6 +102,25 @@ kbd{font-family:var(--mono);font-size:.78rem;background:#232737;border:1px solid
 .savebtn{font:600 .85rem var(--body);background:var(--panel);color:var(--parch);border:1px solid var(--line);border-radius:999px;padding:4px 14px;cursor:pointer}
 .savebtn:hover,.savebtn:focus-visible{border-color:var(--moss);color:var(--moss);outline:none}
 .savebtn[hidden]{display:none}
+.fbbtn:hover,.fbbtn:focus-visible{border-color:var(--torch);color:var(--torch)}
+#fbveil{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;background:rgba(8,9,13,.78);backdrop-filter:blur(3px);padding:16px;box-sizing:border-box}
+.fbbox{width:100%;max-width:440px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.fbbox h2{font-family:var(--display);font-weight:800;letter-spacing:.08em;font-size:1.15rem;margin:0 0 4px;color:var(--parch)}
+.fbbox h2 span{color:var(--torch)}
+.fbbox p{margin:0 0 12px;color:var(--muted);font-size:.95rem}
+.fbbox label{display:block;font-size:.85rem;font-weight:500;color:var(--muted);margin:10px 0 4px}
+.fbbox input,.fbbox textarea{width:100%;box-sizing:border-box;background:var(--night);color:var(--parch);border:1px solid var(--line);border-radius:8px;font:inherit;font-size:.95rem;padding:7px 9px}
+.fbbox textarea{height:120px;resize:vertical}
+.fbbox input:focus,.fbbox textarea:focus{outline:none;border-color:var(--torch)}
+.fbkinds{display:flex;flex-wrap:wrap;gap:6px}
+.fbkinds .chip[aria-pressed="true"]{border-color:var(--torch);color:var(--torch)}
+.fbact{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:14px}
+.fbact button{font:600 .9rem var(--body);background:var(--night);color:var(--parch);border:1px solid var(--line);border-radius:8px;padding:7px 14px;cursor:pointer}
+.fbact button.send{border-color:rgba(240,164,58,.6);color:var(--torch)}
+.fbact button:hover,.fbact button:focus-visible{border-color:var(--torch);outline:none}
+.fbact button:disabled{opacity:.5;cursor:default}
+#fbmsg{flex:1;font-size:.88rem;color:var(--muted)}
+#fbmsg.ok{color:var(--moss)}#fbmsg.err{color:var(--blood)}
 #savestat{font-size:.85rem;color:var(--muted);margin:0 0 10px}
 #savestat.ok{color:var(--moss)}
 .sbtns{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -155,7 +174,7 @@ kbd{font-family:var(--mono);font-size:.78rem;background:#232737;border:1px solid
 <div class="app">
   <header class="top">
     <div class="brand">BLACK<span>SPIRE</span></div>
-    <div class="topr"><div id="b-room">Overgrown Courtyard</div><button type="button" class="savebtn" id="hdrsave" title="Save your game (Ctrl+S)">Save</button></div>
+    <div class="topr"><div id="b-room">Overgrown Courtyard</div><button type="button" class="savebtn" id="hdrsave" title="Save your game (Ctrl+S)">Save</button><button type="button" class="savebtn fbbtn" id="fbopen" title="Tell us what you think">Feedback</button></div>
   </header>
   <main class="grid">
     <section class="stage">
@@ -237,6 +256,24 @@ kbd{font-family:var(--mono);font-size:.78rem;background:#232737;border:1px solid
       <button type="button" class="dcard" data-diff="nightmare"><span class="lvl">Very hard</span><b>Nightmare</b><ul><li>12 hit points</li><li>Relentless, brutal monsters</li><li>Monsters heal if you run away</li><li>Extra riddles and puzzles</li><li>No hints, no saving</li></ul></button>
     </div>
   </div>
+</div>
+
+<div id="fbveil" hidden>
+  <form class="fbbox" id="fbform" role="dialog" aria-modal="true" aria-labelledby="fbtitle">
+    <h2 id="fbtitle">SEND A <span>RAVEN</span></h2>
+    <p>Found a bug, got stuck, or have an idea? Your message goes straight to the castle's keeper.</p>
+    <div class="fbkinds" role="group" aria-label="Kind of feedback">
+      <button type="button" class="chip" data-kind="Idea" aria-pressed="true">Idea</button>
+      <button type="button" class="chip" data-kind="Bug" aria-pressed="false">Bug</button>
+      <button type="button" class="chip" data-kind="Stuck" aria-pressed="false">I'm stuck</button>
+      <button type="button" class="chip" data-kind="Praise" aria-pressed="false">I love it</button>
+    </div>
+    <label for="fbtext">Your message</label>
+    <textarea id="fbtext" name="message" required maxlength="4000"></textarea>
+    <label for="fbemail" id="fbemaillbl">Your email (optional, only if you'd like a reply)</label>
+    <input id="fbemail" name="email" type="email" autocomplete="email">
+    <div class="fbact"><span id="fbmsg" aria-live="polite"></span><button type="button" id="fbcancel">Close</button><button type="submit" class="send" id="fbsend">Send</button></div>
+  </form>
 </div>
 
 <script>
@@ -1910,12 +1947,56 @@ document.querySelectorAll("[data-size]").forEach(b=>b.addEventListener("click",e
 function newGame(diff){picker.hidden=true;out.innerHTML="";const seed=(Math.random()*2147483647)|0;loadWorld(pickSize,seed);compassRoom=null;S=newState(diff,pickSize);S.seed=seed;lastSavedRoom=null;lastAuto=0;intro();say('<span class="t-dim">'+(XL()?"XL castle, ":"")+"difficulty: "+esc(D().name)+".</span>");status();if(window.matchMedia("(pointer:fine)").matches)input.focus();}
 picker.addEventListener("click",e=>{const b=e.target.closest("[data-diff]");if(b){e.stopPropagation();newGame(b.dataset.diff);}});
 
+/* ---------------- FEEDBACK ---------------- */
+/* Where feedback goes. FEEDBACK_EMAIL opens the player's own email app with the message filled in.
+   If FEEDBACK_URL is set (e.g. a free Formspree form), messages are sent straight from the page instead. */
+const FEEDBACK_EMAIL="volking77@gmail.com";
+const FEEDBACK_URL="";
+const fbveil=document.getElementById("fbveil"),fbform=document.getElementById("fbform"),fbtext=document.getElementById("fbtext"),fbemail=document.getElementById("fbemail"),fbmsg=document.getElementById("fbmsg"),fbsend=document.getElementById("fbsend");
+let fbKind="Idea",fbPrev=null;
+if(!FEEDBACK_URL){fbemail.hidden=true;document.getElementById("fbemaillbl").hidden=true;}
+function fbOpen(){fbPrev=document.activeElement;fbmsg.textContent="";fbmsg.className="";fbsend.disabled=false;fbveil.hidden=false;fbtext.focus();}
+function fbClose(){fbveil.hidden=true;if(fbPrev&&fbPrev.focus)fbPrev.focus();}
+document.getElementById("fbopen").addEventListener("click",fbOpen);
+document.getElementById("fbcancel").addEventListener("click",fbClose);
+fbveil.addEventListener("click",e=>{if(e.target===fbveil)fbClose();});
+fbveil.addEventListener("keydown",e=>{if(e.key==="Escape"){e.preventDefault();fbClose();}});
+fbform.querySelector(".fbkinds").addEventListener("click",e=>{const b=e.target.closest("[data-kind]");if(!b)return;e.stopPropagation();fbKind=b.dataset.kind;fbform.querySelectorAll("[data-kind]").forEach(x=>x.setAttribute("aria-pressed",x===b?"true":"false"));});
+fbform.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const msg=fbtext.value.trim();
+  if(!msg){fbmsg.className="err";fbmsg.textContent="Please write a message first.";fbtext.focus();return;}
+  let where="";try{if(S)where=(ROOMS[S.room]?ROOMS[S.room].name:S.room)+" | "+D().name+" | "+(S.mode==="xl"?"XL":"Standard")+" | "+S.moves+" moves";}catch(_){}
+  if(!FEEDBACK_URL){
+    if(!FEEDBACK_EMAIL){fbmsg.className="err";fbmsg.textContent="Feedback isn't switched on yet. Please try again soon.";return;}
+    const body=msg+"\n\n---\nKind: "+fbKind+"\nGame: "+where;
+    location.href="mailto:"+FEEDBACK_EMAIL+"?subject="+encodeURIComponent("Blackspire feedback: "+fbKind)+"&body="+encodeURIComponent(body);
+    fbmsg.className="ok";fbmsg.textContent="Your email app should open with the message ready. Just press Send there.";
+    return;
+  }
+  const fd=new FormData();
+  fd.append("kind",fbKind);fd.append("message",msg);
+  if(fbemail.value.trim())fd.append("email",fbemail.value.trim());
+  fd.append("game",where);fd.append("device",navigator.userAgent);
+  fd.append("_subject","Blackspire feedback: "+fbKind);
+  fbsend.disabled=true;fbmsg.className="";fbmsg.textContent="Sending...";
+  try{
+    const r=await fetch(FEEDBACK_URL,{method:"POST",body:fd,headers:{Accept:"application/json"}});
+    if(!r.ok)throw new Error(r.status);
+    fbmsg.className="ok";fbmsg.textContent="Thank you! Your raven is on its way.";
+    fbtext.value="";setTimeout(()=>{if(!fbveil.hidden)fbClose();},1800);
+  }catch(_){fbsend.disabled=false;fbmsg.className="err";fbmsg.textContent="The raven couldn't get through. Please try again.";}
+});
+
 const form=document.getElementById("prompt"),input=document.getElementById("cmd");
 const history=[];let hpos=0;
 form.addEventListener("submit",e=>{e.preventDefault();const v=input.value;input.value="";if(v.trim()){history.push(v);hpos=history.length;parse(v);}});
 const ARROWS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
 document.addEventListener("keydown",e=>{
   const m=ARROWS[e.key];
+  const ae=document.activeElement;
+  if(ae&&ae!==input&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))return;
+  if(!fbveil.hidden)return;
   if(m&&(document.activeElement!==input||input.value==="")){e.preventDefault();stopWalk();step(m[0],m[1]);}
 });
 document.addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(b&&!b.disabled){e.stopPropagation();stopWalk();parse(b.dataset.c);}});
